@@ -17,6 +17,7 @@ from app.devices.serial import (
     decode_telemetry,
     serial_ports,
 )
+from app.models import BenchState, Telemetry
 from app.protocol import STATUS_ACK_STRUCT, Packet, ProtocolError
 
 
