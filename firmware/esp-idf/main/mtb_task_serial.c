@@ -285,7 +285,7 @@ static void handle_packet(const mtb_packet_t *packet, void *argument) {
             mtb_shared_state_snapshot(context->shared, &snapshot);
             send_status_ack(
                 context,
-                packet->sequence,
+                command.command_id,
                 snapshot.armed
                     ? MTB_COMMAND_RESULT_OUTPUT_DISABLED
                     : MTB_COMMAND_RESULT_NOT_ARMED,
