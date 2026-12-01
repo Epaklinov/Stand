@@ -36,3 +36,10 @@
 ## Будущая интеграция Serial
 
 Serial должен быть отдельной реализацией BenchDevice или транспортным сервисом. Он обязан иметь ограничение времени чтения, повторную синхронизацию по magic bytes, проверку CRC, версию протокола, sequence number, обработку потери связи и подтверждение команд. Настоящая прошивка должна независимо блокировать ESC при watchdog timeout и аппаратном E-Stop.
+
+
+## USB Serial adapter (read-only)
+
+`app/devices/serial.py` реализует перечисление портов, чтение/запись фреймов, HELLO/HELLO_ACK handshake, decode TELEMETRY и timeout при потере потока. `SerialBench` реализует тот же device contract, что и симулятор, однако `control_enabled=False`: set_throttle, tare, calibration и тестовые профили завершаются отказом. Единственная отправляемая операционная команда — STOP, только если firmware объявила `CAP_STOP`.
+
+Payload v1 является draft контрактом; его нужно сверить с firmware. Serial mode не делает аппаратную интеграцию безопасной и не заменяет физический E-Stop.
