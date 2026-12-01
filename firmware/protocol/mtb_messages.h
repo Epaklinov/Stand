@@ -27,6 +27,7 @@ extern "C" {
 #define MTB_CAP_THROTTLE (1u << 2)
 #define MTB_CAP_TARE (1u << 3)
 #define MTB_CAP_CALIBRATE (1u << 4)
+#define MTB_CAP_ARM (1u << 5)
 
 #define MTB_STATUS_ESTOP_ACTIVE (1u << 0)
 #define MTB_STATUS_ESC_OUTPUT_ACTIVE (1u << 1)
@@ -34,17 +35,22 @@ extern "C" {
 #define MTB_STATUS_LINK_TIMEOUT (1u << 3)
 #define MTB_STATUS_HARDWARE_INTERLOCK_UNCONFIGURED (1u << 4)
 #define MTB_STATUS_SAFETY_LATCHED (1u << 5)
+#define MTB_STATUS_ARMED (1u << 6)
 
 #define MTB_COMMAND_RESULT_OK 0u
 #define MTB_COMMAND_RESULT_INVALID 1u
 #define MTB_COMMAND_RESULT_NOT_ARMED 2u
 #define MTB_COMMAND_RESULT_SAFETY_INHIBIT 3u
 #define MTB_COMMAND_RESULT_OUTPUT_DISABLED 4u
+#define MTB_COMMAND_RESULT_REPLAY 5u
+#define MTB_COMMAND_RESULT_HOST_DISCONNECTED 6u
+#define MTB_COMMAND_RESULT_ALREADY_ARMED 7u
 
 #define MTB_HELLO_ACK_PAYLOAD_SIZE 4u
 #define MTB_TELEMETRY_PAYLOAD_SIZE 32u
 #define MTB_THROTTLE_COMMAND_PAYLOAD_SIZE 6u
 #define MTB_STATUS_ACK_PAYLOAD_SIZE 6u
+#define MTB_ARM_PAYLOAD_SIZE 4u
 #define MTB_THROTTLE_MAX_PERMILLE 1000u
 #define MTB_THROTTLE_MIN_LEASE_MS 50u
 #define MTB_THROTTLE_MAX_LEASE_MS 250u
@@ -74,6 +80,12 @@ typedef struct {
     int16_t temperature_centi_c;
     int32_t hx711_raw;
 } mtb_telemetry_payload_t;
+
+bool mtb_decode_arm_payload(
+    const uint8_t *payload,
+    size_t payload_length,
+    uint32_t *nonce
+);
 
 bool mtb_decode_throttle_command(
     const uint8_t *payload,
