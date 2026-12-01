@@ -3,6 +3,7 @@
 #include <stdbool.h>
 
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/task.h"
 
 #include "mtb_config.h"
@@ -28,7 +29,12 @@ void mtb_task_esc(void *argument) {
         if (snapshot.requested_throttle_permille != 0u) {
             mtb_shared_state_request_stop(state);
         }
-        mtb_shared_state_set_esc_feedback(state, 0u, false);
+        mtb_shared_state_set_esc_feedback(
+            state,
+            (uint64_t)(esp_timer_get_time() / 1000),
+            0u,
+            false
+        );
 #endif
 
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(MTB_ESC_TASK_PERIOD_MS));
