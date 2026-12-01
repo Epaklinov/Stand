@@ -169,6 +169,7 @@ void mtb_shared_state_latch_safety_fault(mtb_shared_state_t *state) {
     }
     if (xSemaphoreTake(state->mutex, portMAX_DELAY) == pdTRUE) {
         state->value.safety_latched = true;
+        state->value.armed = false;
         state->value.requested_throttle_permille = 0u;
         state->value.actual_throttle_permille = 0u;
         state->value.esc_output_active = false;
