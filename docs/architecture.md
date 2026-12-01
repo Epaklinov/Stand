@@ -62,3 +62,17 @@ task_serial обрабатывает HELLO, HEARTBEAT, STOP и отправля�
 ## Safety policy and native tests
 
 Пороговые условия вынесены в чистую C-функцию firmware/protocol/mtb_safety_policy.c, используемую FreeRTOS-задачей. Она проверяет heartbeat 1.5 с, ток >30 А, температуру >80 °C, наличие sensor fault и конфигурацию аппаратного interlock. Native-тесты проверяют границы и fail-closed поведение без ESP-IDF. Это тестирует программные правила, но не реальное время реакции GPIO/силового отключения.
+
+
+## ESP32 control-state model
+
+Firmware tracks an explicit `armed` state separately from requested and actual throttle:
+
+- Boot and every new HELLO session start DISARMED.
+- ARM requires a non-zero, non-replayed nonce, a connected host with fresh heartbeat, valid sensors, no E-Stop or latched fault, a configured hardware interlock and a ready ESC driver.
+- ARM evaluation is performed while holding the shared-state mutex so a concurrently latched fault cannot race an arm transition.
+- DISARM and STOP clear `armed`, requested throttle, actual throttle and ESC-active feedback.
+- Link timeout, sensor fault, E-Stop, communication fault or safety latch force DISARM and inhibit output.
+- TELEMETRY status bit 6 reports ARMED. The operator UI distinguishes SIMULATED mode from the real controller's ARMED/DISARMED state.
+
+The current ESP-IDF build intentionally has `MTB_ESC_OUTPUT_IMPLEMENTED=0`, `MTB_SENSOR_BACKEND_IMPLEMENTED=0` and `MTB_HARDWARE_ESTOP_IMPLEMENTED=0`. It therefore never advertises `CAP_ARM`/`CAP_THROTTLE`; ARM is rejected by the fail-closed checks. SET_THROTTLE is decoded and receives NOT_ARMED or OUTPUT_DISABLED with accepted setpoint 0. No PC-side real Serial control command is enabled.
