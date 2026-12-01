@@ -10,3 +10,6 @@ __pycache__/
 data/logs/*.csv
 data/logs/*.xlsx
 !data/logs/.gitkeep
+firmware/esp-idf/build/
+firmware/esp-idf/sdkconfig
+firmware/esp-idf/sdkconfig.old
