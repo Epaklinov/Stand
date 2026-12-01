@@ -124,6 +124,51 @@ static void test_estop_latches_fault(void) {
     assert(decision.inhibit_output);
 }
 
+static void test_arm_policy_requires_all_interlocks(void) {
+    mtb_safety_input_t input = safe_input();
+
+    assert(mtb_safety_evaluate_arm(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, 0x12345678u, 0u
+    ) == MTB_ARM_RESULT_OK);
+
+    assert(mtb_safety_evaluate_arm(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, false, 0x12345679u, 0u
+    ) == MTB_ARM_RESULT_OUTPUT_DISABLED);
+
+    input.sensor_fault = true;
+    assert(mtb_safety_evaluate_arm(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, 0x1234567Au, 0u
+    ) == MTB_ARM_RESULT_SAFETY_INHIBIT);
+
+    input = safe_input();
+    input.hardware_interlock_configured = false;
+    assert(mtb_safety_evaluate_arm(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, 0x1234567Bu, 0u
+    ) == MTB_ARM_RESULT_SAFETY_INHIBIT);
+
+    input = safe_input();
+    input.host_connected = false;
+    assert(mtb_safety_evaluate_arm(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, 0x1234567Cu, 0u
+    ) == MTB_ARM_RESULT_HOST_DISCONNECTED);
+
+    input = safe_input();
+    assert(mtb_safety_evaluate_arm(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, 0x12345678u, 0x12345678u
+    ) == MTB_ARM_RESULT_REPLAY);
+
+    assert(mtb_safety_evaluate_arm(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, 0u, 0u
+    ) == MTB_ARM_RESULT_INVALID);
+}
+
 static void test_null_input_fails_closed(void) {
     const mtb_safety_decision_t decision = mtb_safety_evaluate(
         NULL,
@@ -146,6 +191,7 @@ int main(void) {
     test_unconfigured_interlock_fails_closed();
     test_latched_fault_cannot_be_cleared_by_healthy_inputs();
     test_estop_latches_fault();
+    test_arm_policy_requires_all_interlocks();
     test_null_input_fails_closed();
     puts("firmware safety policy tests: OK");
     return 0;
