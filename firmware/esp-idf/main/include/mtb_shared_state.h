@@ -15,6 +15,7 @@ typedef struct {
     bool hardware_estop_active;
     bool hardware_interlock_configured;
     bool communication_fault;
+    bool safety_latched;
     bool esc_output_active;
     uint16_t requested_throttle_permille;
     uint16_t actual_throttle_permille;
@@ -50,6 +51,7 @@ void mtb_shared_state_on_heartbeat(mtb_shared_state_t *state, uint64_t now_ms);
 void mtb_shared_state_request_stop(mtb_shared_state_t *state);
 void mtb_shared_state_on_link_timeout(mtb_shared_state_t *state);
 void mtb_shared_state_latch_hardware_estop(mtb_shared_state_t *state);
+void mtb_shared_state_latch_safety_fault(mtb_shared_state_t *state);
 void mtb_shared_state_inhibit_output(mtb_shared_state_t *state);
 void mtb_shared_state_publish_sensors(
     mtb_shared_state_t *state,
