@@ -6,6 +6,7 @@ from app.devices.serial import (
     CAP_STOP,
     CAP_TELEMETRY,
     FLAG_ESTOP,
+    FLAG_ESC_OUTPUT_ACTIVE,
     HELLO_ACK_STRUCT,
     MSG_HEARTBEAT,
     MSG_HELLO,
@@ -376,3 +377,32 @@ def test_throttle_lease_expiry_flag_is_reported_as_error() -> None:
 
     assert telemetry.state == BenchState.ERROR
     assert "lease команды газа" in (telemetry.safety_message or "")
+
+
+def test_telemetry_exposes_esc_output_active_flag() -> None:
+    payload = TELEMETRY_STRUCT.pack(
+        10, FLAG_ESC_OUTPUT_ACTIVE, 0, 0, 0, 0, 24_000, 0, 2_500, 0
+    )
+    telemetry = decode_telemetry(Packet(MSG_TELEMETRY, 12, payload))
+
+    assert telemetry.esc_output_active is True
+
+
+def test_stop_rejects_ack_while_esc_output_is_active() -> None:
+    async def scenario() -> None:
+        device = SerialBench("COM_TEST")
+        device.connected = True
+        device.capabilities = CAP_STOP
+
+        async def send_with_active_output_ack(*_args, **_kwargs):
+            return (17, 0, FLAG_ESC_OUTPUT_ACTIVE, 0)
+
+        device._send_with_ack = send_with_active_output_ack
+
+        with pytest.raises(RuntimeError, match="отключение ESC output"):
+            await device.stop()
+
+        assert device.state == BenchState.ERROR
+        assert device.latest.esc_output_active is False
+
+    asyncio.run(scenario())
