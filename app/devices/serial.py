@@ -29,6 +29,7 @@ FLAG_SENSOR_FAULT = 1 << 2
 FLAG_LINK_TIMEOUT = 1 << 3
 FLAG_HARDWARE_INTERLOCK_UNCONFIGURED = 1 << 4
 FLAG_SAFETY_LATCHED = 1 << 5
+FLAG_ARMED = 1 << 6
 
 # Draft v1 payload, all little-endian:
 # uptime_ms:u32, flags:u16, commanded_permille:u16, actual_permille:u16,
@@ -92,6 +93,7 @@ def decode_telemetry(packet: Packet) -> Telemetry:
     link_timeout = bool(flags & FLAG_LINK_TIMEOUT)
     interlock_unconfigured = bool(flags & FLAG_HARDWARE_INTERLOCK_UNCONFIGURED)
     safety_latched = bool(flags & FLAG_SAFETY_LATCHED)
+    armed = bool(flags & FLAG_ARMED)
     messages = []
     if emergency_stop:
         messages.append("Аппаратный E-Stop активен")
@@ -129,6 +131,7 @@ def decode_telemetry(packet: Packet) -> Telemetry:
         efficiency_g_w=thrust_g / power_w if power_w > 0 else 0.0,
         hx711_raw=hx711_raw,
         emergency_stop=emergency_stop,
+        armed=armed,
         safety_message="; ".join(messages) or None,
         device_mode="serial",
         control_enabled=False,
