@@ -266,6 +266,7 @@ class BenchRuntime:
                 sample.connected = self.device.connected
                 sample.device_mode = self.device.mode
                 sample.control_enabled = self.device.control_enabled
+                sample.stop_enabled = self.device.stop_enabled
                 elapsed = time.monotonic() - self.test_started_at if self.test_started_at else 0.0
                 command_age = time.monotonic() - self.last_control_at
                 if self.active_test_id:
@@ -333,6 +334,7 @@ class BenchRuntime:
             "state": self.state,
             "device_mode": mode,
             "control_enabled": self.device.control_enabled,
+            "stop_enabled": self.device.stop_enabled,
         })
         return {
             "device": mode,
