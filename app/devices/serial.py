@@ -109,7 +109,13 @@ def decode_telemetry(packet: Packet) -> Telemetry:
         connected=True,
         state=(
             BenchState.ERROR
-            if emergency_stop or sensor_fault or link_timeout or interlock_unconfigured or safety_latched
+            if (
+                emergency_stop
+                or sensor_fault
+                or link_timeout
+                or interlock_unconfigured
+                or safety_latched
+            )
             else BenchState.READY
         ),
         commanded_throttle=commanded_permille / 10.0,
