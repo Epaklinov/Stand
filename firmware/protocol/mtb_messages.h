@@ -35,6 +35,24 @@ extern "C" {
 
 #define MTB_HELLO_ACK_PAYLOAD_SIZE 4u
 #define MTB_TELEMETRY_PAYLOAD_SIZE 32u
+#define MTB_THROTTLE_COMMAND_PAYLOAD_SIZE 6u
+#define MTB_STATUS_ACK_PAYLOAD_SIZE 6u
+#define MTB_THROTTLE_MAX_PERMILLE 1000u
+#define MTB_THROTTLE_MIN_LEASE_MS 50u
+#define MTB_THROTTLE_MAX_LEASE_MS 250u
+
+typedef struct {
+    uint16_t command_id;
+    uint16_t throttle_permille;
+    uint16_t lease_ms;
+} mtb_throttle_command_t;
+
+typedef struct {
+    uint16_t command_id;
+    uint8_t result_code;
+    uint8_t status_flags;
+    uint16_t accepted_permille;
+} mtb_status_ack_t;
 
 typedef struct {
     uint32_t uptime_ms;
@@ -48,6 +66,18 @@ typedef struct {
     int16_t temperature_centi_c;
     int32_t hx711_raw;
 } mtb_telemetry_payload_t;
+
+bool mtb_decode_throttle_command(
+    const uint8_t *payload,
+    size_t payload_length,
+    mtb_throttle_command_t *command
+);
+
+bool mtb_encode_status_ack_payload(
+    const mtb_status_ack_t *ack,
+    uint8_t *output,
+    size_t output_capacity
+);
 
 bool mtb_encode_hello_ack_payload(
     uint8_t firmware_major,
