@@ -47,6 +47,13 @@ class Packet:
     version: int = PROTOCOL_VERSION
 
 
+def encode_arm_request(nonce: int) -> bytes:
+    """Encode the draft ARM nonce payload; nonce must be unique and non-zero."""
+    if not 1 <= nonce <= 0xFFFFFFFF:
+        raise ProtocolError("ARM nonce должен быть в диапазоне 1..0xFFFFFFFF")
+    return ARM_STRUCT.pack(nonce)
+
+
 def encode_throttle_command(
     command_id: int,
     throttle_permille: int,
