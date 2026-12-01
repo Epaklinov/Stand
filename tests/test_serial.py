@@ -37,6 +37,7 @@ def test_telemetry_payload_decodes_fixed_units() -> None:
     assert telemetry.hx711_raw == -12_345
     assert telemetry.device_mode == "serial"
     assert telemetry.control_enabled is False
+    assert telemetry.measurements_valid is True
 
 
 def test_telemetry_estop_flag_is_reported_as_error() -> None:
@@ -160,6 +161,7 @@ def test_sensor_fault_flag_is_reported_as_error() -> None:
 
     assert telemetry.state.value == "error"
     assert telemetry.emergency_stop is False
+    assert telemetry.measurements_valid is False
     assert "ошибке датчика" in (telemetry.safety_message or "")
 
 
