@@ -31,6 +31,7 @@ class BenchRuntime:
         self.subscribers: set[asyncio.Queue[dict]] = set()
         self._lock = asyncio.Lock()
         self._closed = False
+        self._device_connecting = False
 
     async def start(self) -> None:
         self.telemetry_task = asyncio.create_task(self._telemetry_loop(), name="telemetry-loop")
@@ -79,8 +80,12 @@ class BenchRuntime:
             if changing_device:
                 self.device = SerialBench(port or "") if mode == "serial" else SimulatedBench()
 
-            await self.device.connect()
-            sample = await self.device.read_telemetry()
+            self._device_connecting = True
+            try:
+                await self.device.connect()
+                sample = await self.device.read_telemetry()
+            finally:
+                self._device_connecting = False
             if sample.emergency_stop or sample.safety_message:
                 self.state = BenchState.ERROR
                 self.last_error = sample.safety_message or "Аварийная защёлка активна"
@@ -248,6 +253,9 @@ class BenchRuntime:
     async def _telemetry_loop(self) -> None:
         while not self._closed:
             started = time.monotonic()
+            if self._device_connecting:
+                await asyncio.sleep(TELEMETRY_PERIOD_S)
+                continue
             try:
                 sample = await self.device.read_telemetry()
                 sample.state = self.state
