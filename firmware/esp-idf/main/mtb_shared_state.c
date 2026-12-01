@@ -161,7 +161,10 @@ uint8_t mtb_shared_state_apply_throttle_command(
             state->value.last_throttle_command_id,
             state->value.throttle_command_id_valid
         );
-        if (result == MTB_COMMAND_RESULT_SAFETY_INHIBIT) {
+        if (
+            result == MTB_COMMAND_RESULT_SAFETY_INHIBIT
+            || result == MTB_COMMAND_RESULT_OUTPUT_DISABLED
+        ) {
             if (safety.latch_safety_fault) {
                 state->value.safety_latched = true;
             }
@@ -246,6 +249,8 @@ uint8_t mtb_shared_state_try_arm(
         state->value.requested_throttle_permille = 0u;
         state->value.actual_throttle_permille = 0u;
         state->value.esc_output_active = false;
+        state->value.throttle_lease_active = false;
+        state->value.throttle_lease_deadline_ms = 0u;
     }
 
     xSemaphoreGive(state->mutex);
