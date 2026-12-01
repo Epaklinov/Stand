@@ -31,14 +31,14 @@ CRC-8/ATM: polynomial `0x07`, init `0x00`, xorout `0x00`, без отражен�
 | `0x01` | ПК → ESP32 | HELLO | пустой |
 | `0x02` | ESP32 → ПК | HELLO_ACK | `fw_major:u8, fw_minor:u8, capabilities:u16` |
 | `0x03` | ПК → ESP32 | HEARTBEAT | пустой; отправляется каждые 500 мс после handshake |
-| `0x10` | ПК → ESP32 | SET_THROTTLE | draft: command_id, throttle_permille, lease_ms |
-| `0x11` | ПК → ESP32 | STOP | пустой; отправляется только при capability STOP |
+| `0x10` | ПК → ESP32 | SET_THROTTLE | command_id:u16, throttle_permille:u16, lease_ms:u16 |
+| `0x11` | ПК → ESP32 | STOP | пустой; нулевой output и disarm, с ACK |
 | `0x12` | ПК → ESP32 | TARE | зарезервирован, пока заблокирован |
 | `0x13` | ПК → ESP32 | CALIBRATE | зарезервирован, пока заблокирован |
-| `0x14` | ПК → ESP32 | ARM | draft: nonce:u32; требует interlock и E-Stop healthy |
-| `0x15` | ПК → ESP32 | DISARM | пустой; немедленно требует нулевого output |
+| `0x14` | ПК → ESP32 | ARM | nonce:u32; требует healthy safety inputs и hardware interlock |
+| `0x15` | ПК → ESP32 | DISARM | пустой; сбрасывает armed state и уставку газа, с ACK |
 | `0x30` | ESP32 → ПК | TELEMETRY | структура 32 байта ниже |
-| `0x31` | ESP32 → ПК | STATUS / ACK | draft: подтверждение command_id и фактически принятой уставки |
+| `0x31` | ESP32 → ПК | STATUS / ACK | подтверждение command_id, result_code, status_flags и accepted_permille |
 | `0x7F` | ESP32 → ПК | ERROR | UTF-8 текст, до 200 байт |
 
 ## Управление газом — draft payload contract
@@ -50,9 +50,13 @@ CRC-8/ATM: polynomial `0x07`, init `0x00`, xorout `0x00`, без отражен�
 - `lease_ms`: 50..250 мс. Уставка действует только в пределах lease; при отсутствии обновления ESP32 обязана сбросить output в 0 и защёлкнуть fault.
 - ПК должен обновлять команду циклически с периодом не более 50 мс, с монотонно растущим command_id.
 - Firmware safety policy всегда запрещает output при host_connected=false, даже до истечения heartbeat timeout.
-- `STATUS` ACK payload: `command_id:u16, result_code:u8, status_flags:u8, accepted_permille:u16` — ровно 6 байт. ПК не считает команду принятой без ACK с совпадающим command_id.
-- `ARM` payload: случайный nonce:u32. ARM разрешается только при настроенном аппаратном interlock, неактивном E-Stop, исправных датчиках и валидном heartbeat. После ARM output остаётся 0 до первого SET_THROTTLE.
-- `DISARM` payload пустой. STOP остаётся отдельной командой и должен иметь более высокий приоритет, чем throttle/ARM.
+- `STATUS` ACK payload: `command_id:u16, result_code:u8, status_flags:u8, accepted_permille:u16` — ровно 6 байт.
+- Для `SET_THROTTLE` ACK повторяет `command_id` из payload. Для `ARM`, `DISARM` и `STOP` ACK использует outer frame sequence как command_id.
+- Result codes: 0 OK, 1 INVALID, 2 NOT_ARMED, 3 SAFETY_INHIBIT, 4 OUTPUT_DISABLED, 5 REPLAY, 6 HOST_DISCONNECTED, 7 ALREADY_ARMED.
+- `ARM` payload: ненулевой `nonce:u32` little-endian. Host генерирует новый nonce для каждой ARM-попытки. Контроллер принимает его однократно в пределах текущей сессии MCU; повтор nonce возвращает REPLAY. Nonce — защита от случайного повтора, не механизм аутентификации.
+- ARM разрешается только при подключённом host, свежем heartbeat, исправных датчиках, отсутствии E-Stop/fault, настроенном hardware interlock и готовом драйвере ESC. После ARM выход остаётся 0 до отдельной SET_THROTTLE.
+- `DISARM` payload пустой. Команды DISARM и STOP обнуляют requested/actual throttle, отключают output и снимают armed state. STOP — приоритетная команда остановки.
+- Любой heartbeat timeout, sensor fault, E-Stop, communication fault или safety latch автоматически снимает armed state.
 - ESP32 обязана ограничивать ramp-rate и проверять ток/температуру локально; ПК не является единственным safety layer.
 
 Golden vector для SET_THROTTLE: command_id=0x1234, target=750 permille, lease=250 ms → bytes `34 12 EE 02 FA 00`.
@@ -65,7 +69,8 @@ Golden vector для SET_THROTTLE: command_id=0x1234, target=750 permille, lease
 - bit 1 `CAP_STOP` — устройство реализует команду STOP;
 - bit 2 `CAP_THROTTLE` — резерв под управление приводом;
 - bit 3 `CAP_TARE` — резерв под тарирование;
-- bit 4 `CAP_CALIBRATE` — резерв под калибровку.
+- bit 4 `CAP_CALIBRATE` — резерв под калибровку;
+- bit 5 `CAP_ARM` — контроллер способен безопасно выполнить ARM при подтверждённой реализации драйверов и аппаратных interlock.
 
 PC не разблокирует управление приводом только по capability-флагу. Для этого нужны согласованный payload, отдельная конфигурация разрешения и успешная проверка safety-контуров.
 
@@ -93,7 +98,8 @@ PC не разблокирует управление приводом толь�
 - bit 2 — ошибка одного или нескольких датчиков;
 - bit 3 — истёк watchdog heartbeat связи с ПК;
 - bit 4 — аппаратная блокировка/E-Stop ещё не сконфигурирована;
-- bit 5 — защёлкнута программная аварийная защита (например, превышен ток или температура).
+- bit 5 — защёлкнута программная аварийная защита (например, превышен ток или температура);
+- bit 6 — контроллер находится в состоянии ARMED (это разрешение на управление, не признак активного PWM).
 
 `power_w` вычисляется на ПК как `voltage_v × current_a`; `efficiency_g_w` — отношение измеренной тяги в граммах к электрической мощности в ваттах. Это удельная тяга на мощность, не КПД в строгом физическом смысле.
 
@@ -115,7 +121,7 @@ PC не разблокирует управление приводом толь�
 6. После успешного рукопожатия PC может отправить STOP только при `CAP_STOP`.
 7. Если TELEMETRY отсутствует более 1.5 секунды, соединение помечается как ERROR.
 8. В текущей версии команды SET_THROTTLE, ARM, DISARM, TARE, CALIBRATE и автоматические тесты через Serial отключены.
-9. Численный предел максимального времени испытания в исходной схеме не указан; firmware TEST_START пока не реализован.
-10. Аппаратный аварийный контур должен отключать привод независимо от ESP32 task scheduling, UART и ПК.
+10. Численный предел максимального времени испытания в исходной схеме не указан; firmware TEST_START пока не реализован.
+11. Аппаратный аварийный контур должен отключать привод независимо от ESP32 task scheduling, UART и ПК.
 
 Любое изменение формата требует синхронного изменения firmware и PC, обновления документа и golden-тестов на обеих сторонах.
