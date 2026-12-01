@@ -45,8 +45,12 @@ class BenchRuntime:
             except asyncio.CancelledError:
                 pass
         try:
-            await self.device.stop()
-            await self.device.close()
+            try:
+                await self.device.stop()
+            except Exception as exc:  # noqa: BLE001 - shutdown must still release UART
+                self.last_error = f"STOP не подтверждён при завершении приложения: {exc}"
+            finally:
+                await self.device.close()
         finally:
             self.logger.close()
         if self.telemetry_task:
@@ -153,11 +157,24 @@ class BenchRuntime:
         return self.status()
 
     async def stop(self) -> dict:
-        await self.abort_test(reason=None, aborted=True)
+        stop_error: str | None = None
+        try:
+            await self.abort_test(reason=None, aborted=True)
+        except Exception as exc:  # noqa: BLE001 - preserve failure in the runtime state
+            stop_error = f"Не удалось подтвердить остановку сценария: {exc}"
+
         async with self._lock:
             was_faulted = self.state == BenchState.ERROR
-            await self.device.stop()
-            if was_faulted:
+            try:
+                await self.device.stop()
+            except Exception as exc:  # noqa: BLE001 - do not report a successful stop
+                stop_error = stop_error or f"Контроллер не подтвердил STOP: {exc}"
+
+            if stop_error:
+                self.state = BenchState.ERROR
+                self.device.state = BenchState.ERROR
+                self.last_error = stop_error
+            elif was_faulted:
                 self.state = BenchState.ERROR
                 self.device.state = BenchState.ERROR
             elif self.device.connected:
