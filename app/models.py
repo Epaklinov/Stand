@@ -80,6 +80,7 @@ class Telemetry(BaseModel):
     efficiency_g_w: float = 0.0
     hx711_raw: int = 0
     emergency_stop: bool = False
+    armed: bool = False
     safety_message: str | None = None
     device_mode: Literal["simulator", "serial"] = "simulator"
     control_enabled: bool = False
