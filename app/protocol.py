@@ -9,6 +9,21 @@ PROTOCOL_VERSION = 1
 HEADER_AFTER_MAGIC_SIZE = 6
 MAX_PAYLOAD_SIZE = 1024
 
+# Draft control-plane messages. They are codec-only until firmware and hardware
+# interlocks are validated; the SerialBench adapter remains read-only.
+MSG_SET_THROTTLE = 0x10
+MSG_STOP = 0x11
+MSG_ARM = 0x14
+MSG_DISARM = 0x15
+MSG_STATUS = 0x31
+
+THROTTLE_COMMAND_STRUCT = __import__("struct").Struct("<HHH")
+ARM_STRUCT = __import__("struct").Struct("<I")
+STATUS_ACK_STRUCT = __import__("struct").Struct("<HBBH")
+
+THROTTLE_LEASE_MS = 250
+THROTTLE_MAX_PERMILLE = 1000
+
 
 class ProtocolError(ValueError):
     """Raised when a frame is invalid."""
@@ -29,6 +44,29 @@ class Packet:
     sequence: int
     payload: bytes = b""
     version: int = PROTOCOL_VERSION
+
+
+def encode_throttle_command(command_id: int, throttle_permille: int, lease_ms: int = THROTTLE_LEASE_MS) -> bytes:
+    """Encode the draft SET_THROTTLE payload (not the outer packet frame)."""
+    if not 0 <= command_id <= 0xFFFF:
+        raise ProtocolError("command_id вне диапазона uint16")
+    if not 0 <= throttle_permille <= THROTTLE_MAX_PERMILLE:
+        raise ProtocolError("throttle_permille должен быть в диапазоне 0..1000")
+    if not 50 <= lease_ms <= THROTTLE_LEASE_MS:
+        raise ProtocolError("lease_ms должен быть в диапазоне 50..250")
+    return THROTTLE_COMMAND_STRUCT.pack(command_id, throttle_permille, lease_ms)
+
+
+def decode_status_ack(payload: bytes) -> tuple[int, int, int, int]:
+    """Decode command_id, result_code, status_flags and accepted_permille."""
+    if len(payload) != STATUS_ACK_STRUCT.size:
+        raise ProtocolError(
+            f"Неверная длина STATUS ACK: {len(payload)}, ожидалось {STATUS_ACK_STRUCT.size}"
+        )
+    command_id, result_code, status_flags, accepted_permille = STATUS_ACK_STRUCT.unpack(payload)
+    if accepted_permille > THROTTLE_MAX_PERMILLE:
+        raise ProtocolError("accepted_permille вне диапазона 0..1000")
+    return command_id, result_code, status_flags, accepted_permille
 
 
 def encode_packet(packet: Packet) -> bytes:
