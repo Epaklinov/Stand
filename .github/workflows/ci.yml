@@ -40,3 +40,18 @@ jobs:
           /tmp/mtb_safety_policy_test
       - name: Lint
         run: ruff check .
+
+  firmware-build:
+    name: ESP32-S3 firmware (ESP-IDF 5.5.6)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build ESP32-S3 firmware
+        uses: espressif/esp-idf-ci-action@v1
+        with:
+          esp_idf_version: v5.5.6
+          target: esp32s3
+          path: firmware/esp-idf
