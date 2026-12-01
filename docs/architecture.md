@@ -94,3 +94,6 @@ The current ESP-IDF build still has no sensor, hardware interlock or ESC output 
 ## STOP acknowledgement and ESC feedback
 
 DISARM/STOP clears the requested setpoint and ARMED permission immediately. It does not fabricate an ESC-off feedback value: `actual_throttle_permille` and `esc_output_active` remain at their last reported values until task_esc reports the physical driver's resulting state. The serial task waits up to 500 ms for both feedback values to become zero/off before returning a successful STOP/DISARM ACK. On timeout it returns `STOP_TIMEOUT`, latches a safety fault and leaves the active-output telemetry visible. A new ARM is rejected while ESC output feedback is still active.
+
+
+ESC feedback is considered usable only after at least one report from `task_esc`. Shared state records `esc_feedback_valid` and monotonic `last_esc_feedback_ms`. ARM is denied until feedback is valid, no older than 100 ms, and confirms zero actual throttle with output inactive. STOP/DISARM waits for the same fresh feedback condition (up to 500 ms); initial zero-initialized RAM values are not accepted as proof of output-off.
