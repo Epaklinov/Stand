@@ -7,7 +7,14 @@ from datetime import UTC, datetime
 from typing import Any
 
 from app.models import BenchState, Telemetry
-from app.protocol import PROTOCOL_VERSION, Packet, PacketParser, ProtocolError, encode_packet
+from app.protocol import (
+    PROTOCOL_VERSION,
+    Packet,
+    PacketParser,
+    ProtocolError,
+    decode_status_ack,
+    encode_packet,
+)
 
 BAUDRATE = 230400
 READ_TIMEOUT_S = 0.1
@@ -20,7 +27,11 @@ MSG_HELLO_ACK = 0x02
 MSG_HEARTBEAT = 0x03
 MSG_STOP = 0x11
 MSG_TELEMETRY = 0x30
+MSG_STATUS = 0x31
 MSG_ERROR = 0x7F
+
+COMMAND_RESULT_OK = 0
+STOP_ACK_TIMEOUT_S = 1.0
 
 CAP_TELEMETRY = 1 << 0
 CAP_STOP = 1 << 1
@@ -260,6 +271,8 @@ class SerialBench:
         self._last_rx_sequence: int | None = None
         self._last_uptime_ms: int | None = None
         self._stale_packets = 0
+        self._ack_waiters: dict[int, asyncio.Future[tuple[int, int, int, int]]] = {}
+        self.last_command_ack: tuple[int, int, int, int] | None = None
 
     async def connect(self) -> None:
         if self.connected:
@@ -287,7 +300,14 @@ class SerialBench:
             self.state = self.latest.state
             self.latest.connected = True
             if self.capabilities & CAP_STOP:
-                await self._send(MSG_STOP)
+                ack = await self._send_with_ack(
+                    MSG_STOP,
+                    timeout=STOP_ACK_TIMEOUT_S,
+                )
+                if ack[1] != COMMAND_RESULT_OK:
+                    raise RuntimeError(
+                        f"Контроллер отклонил STOP: result_code={ack[1]}"
+                    )
             self._heartbeat_task = asyncio.create_task(
                 self._heartbeat_loop(), name="serial-host-heartbeat"
             )
@@ -298,6 +318,10 @@ class SerialBench:
     async def close(self) -> None:
         self.connected = False
         self.state = BenchState.DISCONNECTED
+        for waiter in self._ack_waiters.values():
+            if not waiter.done():
+                waiter.cancel()
+        self._ack_waiters.clear()
         heartbeat_task = self._heartbeat_task
         self._heartbeat_task = None
         if heartbeat_task is not None and heartbeat_task is not asyncio.current_task():
@@ -323,9 +347,19 @@ class SerialBench:
         )
 
     async def stop(self) -> None:
-        if self.connected and self.capabilities & CAP_STOP:
-            await self._send(MSG_STOP)
-        if self.connected and self.state != BenchState.ERROR:
+        if not self.connected:
+            return
+        if not self.capabilities & CAP_STOP:
+            raise RuntimeError("Контроллер не объявил capability STOP")
+        try:
+            ack = await self._send_with_ack(MSG_STOP, timeout=STOP_ACK_TIMEOUT_S)
+        except TimeoutError as exc:
+            self.state = BenchState.ERROR
+            raise RuntimeError("Контроллер не подтвердил STOP в установленный срок") from exc
+        if ack[1] != COMMAND_RESULT_OK:
+            self.state = BenchState.ERROR
+            raise RuntimeError(f"Контроллер отклонил STOP: result_code={ack[1]}")
+        if self.state != BenchState.ERROR:
             self.state = BenchState.READY
 
     async def tare(self) -> None:
@@ -388,9 +422,27 @@ class SerialBench:
             self.state = BenchState.ERROR
             await self.transport.close()
 
-    async def _send(self, message_type: int, payload: bytes = b"") -> None:
+    async def _send(self, message_type: int, payload: bytes = b"") -> int:
         self._sequence = (self._sequence + 1) & 0xFFFF
-        await self.transport.send(Packet(message_type, self._sequence, payload))
+        sequence = self._sequence
+        await self.transport.send(Packet(message_type, sequence, payload))
+        return sequence
+
+    async def _send_with_ack(
+        self,
+        message_type: int,
+        payload: bytes = b"",
+        timeout: float = STOP_ACK_TIMEOUT_S,
+    ) -> tuple[int, int, int, int]:
+        self._sequence = (self._sequence + 1) & 0xFFFF
+        sequence = self._sequence
+        future = asyncio.get_running_loop().create_future()
+        self._ack_waiters[sequence] = future
+        try:
+            await self.transport.send(Packet(message_type, sequence, payload))
+            return await asyncio.wait_for(future, timeout=timeout)
+        finally:
+            self._ack_waiters.pop(sequence, None)
 
     async def _consume_packets(self) -> None:
         try:
@@ -425,6 +477,12 @@ class SerialBench:
                     self._last_uptime_ms = TELEMETRY_STRUCT.unpack_from(packet.payload)[0]
                     self._last_telemetry_at = time.monotonic()
                     self._first_telemetry.set()
+                elif packet.message_type == MSG_STATUS:
+                    ack = decode_status_ack(packet.payload)
+                    self.last_command_ack = ack
+                    waiter = self._ack_waiters.get(ack[0])
+                    if waiter is not None and not waiter.done():
+                        waiter.set_result(ack)
                 elif packet.message_type == MSG_ERROR:
                     detail = packet.payload.decode("utf-8", errors="replace")[:200]
                     raise RuntimeError(f"ESP32 сообщил об ошибке: {detail or 'unknown'}")
