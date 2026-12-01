@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+import struct
 
 MAGIC = b"\xAA\x55"
 PROTOCOL_VERSION = 1
@@ -17,9 +18,9 @@ MSG_ARM = 0x14
 MSG_DISARM = 0x15
 MSG_STATUS = 0x31
 
-THROTTLE_COMMAND_STRUCT = __import__("struct").Struct("<HHH")
-ARM_STRUCT = __import__("struct").Struct("<I")
-STATUS_ACK_STRUCT = __import__("struct").Struct("<HBBH")
+THROTTLE_COMMAND_STRUCT = struct.Struct("<HHH")
+ARM_STRUCT = struct.Struct("<I")
+STATUS_ACK_STRUCT = struct.Struct("<HBBH")
 
 THROTTLE_LEASE_MS = 250
 THROTTLE_MAX_PERMILLE = 1000
