@@ -299,9 +299,9 @@ static void handle_packet(const mtb_packet_t *packet, void *argument) {
 
         default:
             /*
-             * SET_THROTTLE, TARE, CALIBRATE and test commands are intentionally
-             * rejected until hardware pin map, sensors and independent E-Stop
-             * are verified and the physical ESC driver is implemented.
+             * TARE, CALIBRATE and test commands are intentionally rejected until
+             * hardware pin map, sensors and independent E-Stop are verified.
+             * ARM/DISARM have explicit fail-closed handling above.
              */
             send_error(context, "Command disabled by firmware safety policy");
             break;
