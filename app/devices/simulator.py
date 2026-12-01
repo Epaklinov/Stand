@@ -8,10 +8,10 @@ from app.models import BenchState, Telemetry
 
 
 class SimulatedBench:
+    """Synthetic motor/load simulator. It never touches physical hardware."""
+
     mode = "simulator"
     control_enabled = True
-
-    """Synthetic motor/load simulator. It never touches physical hardware."""
 
     def __init__(self) -> None:
         self.connected = False
