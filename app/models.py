@@ -84,6 +84,7 @@ class Telemetry(BaseModel):
     device_mode: Literal["simulator", "serial"] = "simulator"
     control_enabled: bool = False
     stop_enabled: bool = False
+    measurements_valid: bool = True
 
 
 class StatusResponse(BaseModel):
