@@ -12,6 +12,7 @@ class SimulatedBench:
 
     mode = "simulator"
     control_enabled = True
+    stop_enabled = True
 
     def __init__(self) -> None:
         self.connected = False
