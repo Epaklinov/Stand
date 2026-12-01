@@ -258,6 +258,10 @@ class BenchRuntime:
                 continue
             try:
                 sample = await self.device.read_telemetry()
+                if sample.emergency_stop or sample.state == BenchState.ERROR:
+                    self.state = BenchState.ERROR
+                    self.last_error = sample.safety_message or "Контроллер сообщил об аварийном состоянии"
+                    self.device.state = BenchState.ERROR
                 sample.state = self.state
                 sample.connected = self.device.connected
                 sample.device_mode = self.device.mode
