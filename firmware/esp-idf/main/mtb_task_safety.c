@@ -26,9 +26,8 @@ void mtb_task_safety(void *argument) {
         mtb_shared_snapshot_t snapshot;
         mtb_safety_input_t input;
         mtb_safety_decision_t decision;
-        const uint64_t now_ms = (uint64_t)(esp_timer_get_time() / 1000);
-
         mtb_shared_state_snapshot(state, &snapshot);
+        const uint64_t now_ms = (uint64_t)(esp_timer_get_time() / 1000);
 
         input.host_connected = snapshot.host_connected;
         input.sensor_fault = snapshot.sensor_fault
