@@ -19,7 +19,7 @@ Flash/monitor only after the actual power and USB/UART wiring has been checked:
 
 ## Tasks
 
-- task_serial — UART framing, CRC, HELLO/HELLO_ACK, HEARTBEAT, STOP and 20 Hz telemetry.
+- task_serial — UART framing, CRC, HELLO/HELLO_ACK, HEARTBEAT, ARM/DISARM/STOP acknowledgements and 20 Hz telemetry.
 - task_sensors — scheduled sensor acquisition placeholder.
 - task_esc — output-inhibit task; physical PWM is not implemented.
 - task_safety — host heartbeat timeout and hardware-interlock guard.
@@ -32,7 +32,10 @@ Shared state is protected by a FreeRTOS mutex. The application uses the portable
 - Sensor readings remain zero and are marked invalid.
 - The hardware E-Stop input is not configured.
 - The HARDWARE_INTERLOCK_UNCONFIGURED telemetry flag remains active.
-- SET_THROTTLE, TARE and CALIBRATE commands are rejected.
-- The only accepted control command is software STOP; it does not switch off the power stage.
+- ARM is parsed and evaluated by fail-closed safety policy; it is rejected while sensors, hardware interlock or ESC driver are unavailable.
+- DISARM and STOP clear the armed state and zero requested/actual throttle. STATUS ACKs report the result.
+- SET_THROTTLE is parsed and acknowledged as NOT_ARMED or OUTPUT_DISABLED; it never changes the throttle request in this build.
+- TARE, CALIBRATE and test commands are rejected.
+- No command enables the power stage; software STOP does not switch off physical power.
 
 The uploaded PCB archive is a connector/interface board BOM and does not provide a confirmed ESP32-S3 GPIO map. See docs/hardware-review.md before assigning pins.
