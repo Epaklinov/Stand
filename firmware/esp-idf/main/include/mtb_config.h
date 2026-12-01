@@ -1,0 +1,25 @@
+#ifndef MTB_CONFIG_H
+#define MTB_CONFIG_H
+
+#include "sdkconfig.h"
+#include "driver/uart.h"
+
+#define MTB_UART_PORT UART_NUM_1
+#define MTB_UART_BAUDRATE 230400
+#define MTB_UART_RX_BUFFER_SIZE 4096
+#define MTB_UART_TX_BUFFER_SIZE 2048
+
+#define MTB_TELEMETRY_PERIOD_MS 50u
+#define MTB_SENSOR_PERIOD_MS 50u
+#define MTB_ESC_TASK_PERIOD_MS 10u
+#define MTB_SAFETY_TASK_PERIOD_MS 20u
+
+#define MTB_ESC_OUTPUT_IMPLEMENTED 0
+#define MTB_SENSOR_BACKEND_IMPLEMENTED 0
+#define MTB_HARDWARE_ESTOP_IMPLEMENTED 0
+
+#if CONFIG_MTB_ESC_OUTPUT_ENABLED
+#error "Physical ESC PWM is not implemented. Keep MTB_ESC_OUTPUT_ENABLED disabled."
+#endif
+
+#endif
