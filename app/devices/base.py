@@ -8,6 +8,7 @@ from app.models import BenchState, Telemetry
 class BenchDevice(Protocol):
     mode: str
     control_enabled: bool
+    stop_enabled: bool
     connected: bool
     state: BenchState
 
