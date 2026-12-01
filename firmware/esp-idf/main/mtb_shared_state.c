@@ -223,7 +223,13 @@ uint8_t mtb_shared_state_try_arm(
     }
 
     input.host_connected = state->value.host_connected;
-    input.sensor_fault = state->value.sensor_fault;
+    const bool sensor_feedback_fresh = mtb_safety_sensor_feedback_is_fresh(
+        state->value.sensor_feedback_valid,
+        now_ms,
+        state->value.last_sensor_sample_ms,
+        MTB_SENSOR_FEEDBACK_MAX_AGE_MS
+    );
+    input.sensor_fault = state->value.sensor_fault || !sensor_feedback_fresh;
     input.hardware_estop_active = state->value.hardware_estop_active;
     input.hardware_interlock_configured = state->value.hardware_interlock_configured;
     input.communication_fault = state->value.communication_fault;
