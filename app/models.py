@@ -38,7 +38,10 @@ class TestStartRequest(BaseModel):
     @model_validator(mode="after")
     def validate_steps(self) -> "TestStartRequest":
         if self.mode == TestMode.STEP and not self.steps:
-            raise ValueError("Для Step-сценария необходимо задать хотя бы одну ступень")
+            raise ValueError(
+                "Для Step-сценария необходимо "
+                "задать хотя бы одну ступень"
+            )
         return self
 
 
@@ -47,7 +50,7 @@ class ThrottleRequest(BaseModel):
 
 
 class CalibrationRequest(BaseModel):
-    # Симуляционная калибровка: эталонная нагрузка в граммах.
+    # Simulator-only calibration: known reference load in grams.
     known_grams: float = Field(gt=0, le=20_000)
 
 
