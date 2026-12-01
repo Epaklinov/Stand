@@ -43,6 +43,9 @@ void mtb_shared_state_on_hello(mtb_shared_state_t *state, uint64_t now_ms) {
         /* HELLO is not an E-Stop acknowledgement and never clears hardware faults. */
         state->value.requested_throttle_permille = 0u;
         state->value.armed = false;
+        state->value.throttle_lease_active = false;
+        state->value.throttle_lease_deadline_ms = 0u;
+        state->value.throttle_command_id_valid = false;
         xSemaphoreGive(state->mutex);
     }
 }
@@ -73,8 +76,103 @@ void mtb_shared_state_disarm(mtb_shared_state_t *state) {
         state->value.requested_throttle_permille = 0u;
         state->value.actual_throttle_permille = 0u;
         state->value.esc_output_active = false;
+        state->value.throttle_lease_active = false;
+        state->value.throttle_lease_deadline_ms = 0u;
         xSemaphoreGive(state->mutex);
     }
+}
+
+void mtb_shared_state_on_throttle_lease_timeout(mtb_shared_state_t *state) {
+    if (state == NULL || state->mutex == NULL) {
+        return;
+    }
+    if (xSemaphoreTake(state->mutex, portMAX_DELAY) == pdTRUE) {
+        state->value.throttle_lease_active = false;
+        state->value.throttle_lease_deadline_ms = 0u;
+        state->value.throttle_lease_expired = true;
+        state->value.safety_latched = true;
+        state->value.armed = false;
+        state->value.requested_throttle_permille = 0u;
+        state->value.actual_throttle_permille = 0u;
+        state->value.esc_output_active = false;
+        xSemaphoreGive(state->mutex);
+    }
+}
+
+uint8_t mtb_shared_state_apply_throttle_command(
+    mtb_shared_state_t *state,
+    const mtb_throttle_command_t *command,
+    uint64_t now_ms,
+    uint32_t heartbeat_timeout_ms,
+    uint32_t overcurrent_trip_ma,
+    int16_t overtemperature_trip_centi_c,
+    bool esc_driver_ready
+) {
+    mtb_safety_input_t input;
+    mtb_safety_decision_t safety;
+    uint8_t result;
+
+    if (state == NULL || state->mutex == NULL || command == NULL) {
+        return MTB_COMMAND_RESULT_INVALID;
+    }
+    if (xSemaphoreTake(state->mutex, portMAX_DELAY) != pdTRUE) {
+        return MTB_COMMAND_RESULT_SAFETY_INHIBIT;
+    }
+
+    input.host_connected = state->value.host_connected;
+    input.sensor_fault = state->value.sensor_fault;
+    input.hardware_estop_active = state->value.hardware_estop_active;
+    input.hardware_interlock_configured = state->value.hardware_interlock_configured;
+    input.communication_fault = state->value.communication_fault;
+    input.safety_latched = state->value.safety_latched;
+    input.last_host_heartbeat_ms = state->value.last_host_heartbeat_ms;
+    input.throttle_lease_active = state->value.throttle_lease_active;
+    input.throttle_lease_deadline_ms = state->value.throttle_lease_deadline_ms;
+    input.current_ma = state->value.current_ma;
+    input.temperature_centi_c = state->value.temperature_centi_c;
+
+    safety = mtb_safety_evaluate(
+        &input,
+        now_ms,
+        heartbeat_timeout_ms,
+        overcurrent_trip_ma,
+        overtemperature_trip_centi_c
+    );
+    if (safety.throttle_lease_timeout) {
+        state->value.throttle_lease_active = false;
+        state->value.throttle_lease_deadline_ms = 0u;
+        state->value.throttle_lease_expired = true;
+        state->value.safety_latched = true;
+        state->value.armed = false;
+        state->value.requested_throttle_permille = 0u;
+        state->value.actual_throttle_permille = 0u;
+        state->value.esc_output_active = false;
+    }
+
+    result = mtb_safety_evaluate_throttle(
+        &input,
+        now_ms,
+        heartbeat_timeout_ms,
+        overcurrent_trip_ma,
+        overtemperature_trip_centi_c,
+        state->value.armed,
+        esc_driver_ready,
+        command,
+        state->value.last_throttle_command_id,
+        state->value.throttle_command_id_valid
+    );
+    if (result == MTB_COMMAND_RESULT_OK) {
+        state->value.last_throttle_command_id = command->command_id;
+        state->value.throttle_command_id_valid = true;
+        state->value.requested_throttle_permille = command->throttle_permille;
+        state->value.throttle_lease_active = command->throttle_permille > 0u;
+        state->value.throttle_lease_deadline_ms = command->throttle_permille > 0u
+            ? now_ms + command->lease_ms
+            : 0u;
+    }
+
+    xSemaphoreGive(state->mutex);
+    return result;
 }
 
 uint8_t mtb_shared_state_try_arm(
@@ -103,6 +201,8 @@ uint8_t mtb_shared_state_try_arm(
     input.communication_fault = state->value.communication_fault;
     input.safety_latched = state->value.safety_latched;
     input.last_host_heartbeat_ms = state->value.last_host_heartbeat_ms;
+    input.throttle_lease_active = state->value.throttle_lease_active;
+    input.throttle_lease_deadline_ms = state->value.throttle_lease_deadline_ms;
     input.current_ma = state->value.current_ma;
     input.temperature_centi_c = state->value.temperature_centi_c;
 
@@ -152,6 +252,8 @@ void mtb_shared_state_on_link_timeout(mtb_shared_state_t *state) {
         state->value.requested_throttle_permille = 0u;
         state->value.actual_throttle_permille = 0u;
         state->value.esc_output_active = false;
+        state->value.throttle_lease_active = false;
+        state->value.throttle_lease_deadline_ms = 0u;
         xSemaphoreGive(state->mutex);
     }
 }
@@ -166,6 +268,8 @@ void mtb_shared_state_latch_hardware_estop(mtb_shared_state_t *state) {
         state->value.requested_throttle_permille = 0u;
         state->value.actual_throttle_permille = 0u;
         state->value.esc_output_active = false;
+        state->value.throttle_lease_active = false;
+        state->value.throttle_lease_deadline_ms = 0u;
         xSemaphoreGive(state->mutex);
     }
 }
@@ -180,6 +284,8 @@ void mtb_shared_state_latch_safety_fault(mtb_shared_state_t *state) {
         state->value.requested_throttle_permille = 0u;
         state->value.actual_throttle_permille = 0u;
         state->value.esc_output_active = false;
+        state->value.throttle_lease_active = false;
+        state->value.throttle_lease_deadline_ms = 0u;
         xSemaphoreGive(state->mutex);
     }
 }
@@ -193,6 +299,8 @@ void mtb_shared_state_inhibit_output(mtb_shared_state_t *state) {
         state->value.requested_throttle_permille = 0u;
         state->value.actual_throttle_permille = 0u;
         state->value.esc_output_active = false;
+        state->value.throttle_lease_active = false;
+        state->value.throttle_lease_deadline_ms = 0u;
         xSemaphoreGive(state->mutex);
     }
 }
@@ -217,6 +325,8 @@ void mtb_shared_state_publish_sensors(
             state->value.requested_throttle_permille = 0u;
             state->value.actual_throttle_permille = 0u;
             state->value.esc_output_active = false;
+            state->value.throttle_lease_active = false;
+            state->value.throttle_lease_deadline_ms = 0u;
         }
         xSemaphoreGive(state->mutex);
     }
