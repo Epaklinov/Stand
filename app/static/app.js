@@ -69,6 +69,10 @@ function renderTelemetry(data) {
   $("armStateTag").classList.toggle("armed", armed);
   $("armStateTag").classList.toggle("disarmed", serialMode && !armed);
   $("armStateTag").classList.toggle("simulated", !serialMode);
+  const escOutputActive = serialMode && data.esc_output_active === true;
+  $("escOutputTag").textContent = escOutputActive ? "ESC OUTPUT ACTIVE" : "ESC OUTPUT OFF";
+  $("escOutputTag").classList.toggle("active", escOutputActive);
+  $("escOutputTag").classList.toggle("inactive", !escOutputActive);
   if (data.safety_message && data.safety_message !== lastSafetyMessage) {
     logEvent(data.safety_message, "error");
   }
