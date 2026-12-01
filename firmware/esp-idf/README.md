@@ -20,7 +20,7 @@ Flash/monitor only after the actual power and USB/UART wiring has been checked:
 ## Tasks
 
 - task_serial — UART framing, CRC, HELLO/HELLO_ACK, HEARTBEAT, ARM/DISARM/STOP acknowledgements and 20 Hz telemetry.
-- task_sensors — scheduled sensor acquisition placeholder.
+- task_sensors — scheduled sensor acquisition placeholder; every sample is timestamped, and a sample older than 150 ms (three 50 ms periods) is treated as invalid by safety, ARM and throttle admission.
 - task_esc — output-inhibit task; physical PWM is not implemented.
 - task_safety — host heartbeat timeout, throttle command lease, current/temperature thresholds and hardware-interlock guard.
 
