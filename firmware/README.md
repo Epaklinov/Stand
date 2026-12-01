@@ -20,6 +20,10 @@ From the repository root:
       firmware/protocol/mtb_protocol.c firmware/tests/test_protocol.c \
       -o /tmp/mtb_protocol_test
     /tmp/mtb_protocol_test
+    cc -std=c11 -Wall -Wextra -Werror -pedantic -Ifirmware/protocol firmware/protocol/mtb_messages.c firmware/tests/test_messages.c -o /tmp/mtb_messages_test
+    /tmp/mtb_messages_test
+    cc -std=c11 -Wall -Wextra -Werror -pedantic -Ifirmware/protocol firmware/protocol/mtb_safety_policy.c firmware/tests/test_safety_policy.c -o /tmp/mtb_safety_policy_test
+    /tmp/mtb_safety_policy_test
 
 Protocol source of truth: docs/protocol.md.
 
