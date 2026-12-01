@@ -57,8 +57,16 @@ class BenchRuntime:
     async def connect(self) -> dict:
         async with self._lock:
             await self.device.connect()
-            self.state = BenchState.READY
-            self.last_error = None
+            sample = await self.device.read_telemetry()
+            if sample.emergency_stop:
+                self.state = BenchState.ERROR
+                self.last_error = sample.safety_message or "Аварийная защёлка активна"
+            else:
+                self.state = BenchState.READY
+                self.last_error = None
+            sample.connected = self.device.connected
+            sample.state = self.state
+            self.latest = sample
             self.last_control_at = time.monotonic()
         return self.status()
 
