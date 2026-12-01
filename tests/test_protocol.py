@@ -28,3 +28,47 @@ def test_corrupt_frame_is_discarded_and_next_frame_recovers() -> None:
     assert PacketParser().feed(bytes(bad) + good) == [
         Packet(message_type=2, sequence=2, payload=b"ok")
     ]
+
+
+import pytest
+
+from app.protocol import (
+    STATUS_ACK_STRUCT,
+    THROTTLE_COMMAND_STRUCT,
+    ProtocolError,
+    decode_status_ack,
+    encode_throttle_command,
+)
+
+
+def test_throttle_command_codec_has_fixed_little_endian_layout() -> None:
+    payload = encode_throttle_command(command_id=0x1234, throttle_permille=750)
+    assert payload == b"\x34\x12\xee\x02\xfa\x00"
+    assert THROTTLE_COMMAND_STRUCT.unpack(payload) == (0x1234, 750, 250)
+
+
+@pytest.mark.parametrize(
+    ("command_id", "throttle", "lease"),
+    [
+        (-1, 0, 250),
+        (0x10000, 0, 250),
+        (1, -1, 250),
+        (1, 1001, 250),
+        (1, 500, 49),
+        (1, 500, 251),
+    ],
+)
+def test_throttle_command_rejects_out_of_range_values(
+    command_id: int, throttle: int, lease: int
+) -> None:
+    with pytest.raises(ProtocolError):
+        encode_throttle_command(command_id, throttle, lease)
+
+
+def test_status_ack_codec_round_trip_and_length_validation() -> None:
+    payload = STATUS_ACK_STRUCT.pack(0x1234, 0, 0x03, 750)
+    assert decode_status_ack(payload) == (0x1234, 0, 0x03, 750)
+    with pytest.raises(ProtocolError, match="Неверная длина"):
+        decode_status_ack(b"short")
+    with pytest.raises(ProtocolError, match="accepted_permille"):
+        decode_status_ack(STATUS_ACK_STRUCT.pack(1, 0, 0, 1001))
