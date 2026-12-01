@@ -2,7 +2,7 @@
 
 ПО автоматизированного стенда испытания электродвигателей.
 
-> Текущий инкремент: программный фундамент ПК-приложения и симулятор ESP32-S3.
+> Текущий инкремент: PC application, read-only USB Serial adapter и ESP-IDF/FreeRTOS firmware skeleton.
 > Реальный привод не активируется по умолчанию. До подключения аппаратуры необходимо подтвердить распиновку, параметры ESC, пороги защиты и формат прошивки.
 
 ## Состав
@@ -13,7 +13,8 @@
 - Data processing: вычисление электрической мощности и удельной тяги г/Вт.
 - Storage: CSV-логи сессий; экспорт XLSX.
 - Protocol: бинарные пакеты с версией, sequence number и CRC-8/ATM.
-- Firmware protocol: portable C encoder/parser with native host tests; ESP-IDF tasks and hardware drivers are not yet included.
+- Firmware protocol: portable C encoder/parser and HELLO/TELEMETRY payload codec with native host tests.
+- ESP32-S3 firmware: ESP-IDF/FreeRTOS skeleton with serial, sensors, ESC and safety tasks.
 
 ## Быстрый запуск
 
@@ -55,7 +56,7 @@ Serial adapter использует 230400 baud, 8N1 и draft protocol v1 из `
     /tmp/mtb_protocol_test
     ruff check .
 
-Подробности: docs/architecture.md и docs/protocol.md.
+Подробности: docs/architecture.md, docs/protocol.md, docs/hardware-review.md и firmware/esp-idf/README.md.
 
 ## Ограничения безопасности
 
