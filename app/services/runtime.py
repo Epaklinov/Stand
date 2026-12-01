@@ -61,6 +61,12 @@ class BenchRuntime:
             if sample.emergency_stop:
                 self.state = BenchState.ERROR
                 self.last_error = sample.safety_message or "Аварийная защёлка активна"
+            elif self.state == BenchState.ERROR:
+                # A connect request is not an acknowledgement/reset of a fault.
+                pass
+            elif self.active_test_id:
+                # Repeated connect requests must not change an active test state.
+                pass
             else:
                 self.state = BenchState.READY
                 self.last_error = None
@@ -74,6 +80,8 @@ class BenchRuntime:
         async with self._lock:
             if self.state in (BenchState.DISCONNECTED, BenchState.ERROR):
                 raise RuntimeError("Стенд не готов к управлению")
+            if self.active_test_id and self.test_task and not self.test_task.done():
+                raise RuntimeError("Ручное управление заблокировано во время Linear/Step теста")
             await self.device.set_throttle(value)
             self.last_control_at = time.monotonic()
             if self.active_test_id:
@@ -215,14 +223,16 @@ class BenchRuntime:
                 if self.logger.active and self.active_test_id:
                     self.logger.write(sample)
                 payload = sample.model_dump(mode="json")
-                stale: list[asyncio.Queue] = []
-                for queue in self.subscribers:
+                for queue in tuple(self.subscribers):
+                    if queue.full():
+                        try:
+                            queue.get_nowait()
+                        except asyncio.QueueEmpty:
+                            pass
                     try:
                         queue.put_nowait(payload)
                     except asyncio.QueueFull:
-                        stale.append(queue)
-                for queue in stale:
-                    self.subscribers.discard(queue)
+                        pass
             except asyncio.CancelledError:
                 raise
             except Exception as exc:
