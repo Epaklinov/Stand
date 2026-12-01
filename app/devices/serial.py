@@ -234,6 +234,13 @@ class SerialBench:
     async def connect(self) -> None:
         if self.connected:
             return
+        # The MCU may reboot and restart its uint16 sequence after USB reconnect.
+        self._last_rx_sequence = None
+        self._stale_packets = 0
+        self.firmware_version = None
+        self.capabilities = 0
+        self._last_telemetry_at = 0.0
+        self.latest = Telemetry(device_mode="serial", control_enabled=False)
         await self.transport.open()
         loop = asyncio.get_running_loop()
         self._hello = loop.create_future()
