@@ -142,7 +142,7 @@ static bool wait_for_esc_output_off(mtb_shared_state_t *shared) {
     uint32_t elapsed_ms = 0u;
     mtb_shared_snapshot_t snapshot;
 
-    while (elapsed_ms <= MTB_STOP_CONFIRM_TIMEOUT_MS) {
+    while (elapsed_ms < MTB_STOP_CONFIRM_TIMEOUT_MS) {
         mtb_shared_state_snapshot(shared, &snapshot);
         const uint64_t current_ms = now_ms();
         const bool feedback_fresh =
