@@ -2,13 +2,13 @@
 
 ## Границы текущего инкремента
 
-В текущей версии реализован программный контур на стороне ПК и синтетический источник телеметрии. Физический USB-UART адаптер и прошивка ESP32-S3 пока не реализованы: распиновка платы, команды ESC, параметры датчиков и окончательные лимиты должны быть подтверждены до интеграции.
+На стороне ПК реализованы симулятор и read-only USB-UART адаптер. На стороне ESP32-S3 добавлен ESP-IDF/FreeRTOS каркас с четырьмя задачами и общим состоянием. Драйверы физических датчиков, GPIO E-Stop и PWM ESC пока не реализованы: загруженный PCB BOM содержит только разъёмы, LED и резисторы, без MCU и sensor ICs.
 
 ## Слои
 
 1. HTTP/WebSocket API (app/main.py) — транспорт интерфейса оператора.
 2. Runtime (app/services/runtime.py) — координация устройства, тестового сценария, телеметрии и логирования.
-3. Device adapter (app/devices/) — контракт BenchDevice; сейчас доступен SimulatedBench.
+3. Device adapter (app/devices/) — SimulatedBench и read-only SerialBench.
 4. Safety monitor (app/services/safety.py) — программные проверки тока, температуры, времени теста и свежести команд.
 5. Storage (app/services/storage.py) — CSV-сессии, экспорт XLSX.
 6. Protocol (app/protocol.py) — независимый пакетный парсер и кодировщик будущего USB-UART транспорта.
@@ -48,3 +48,12 @@ Payload v1 является draft контрактом; его нужно све
 ## Firmware-side protocol module
 
 `firmware/protocol/mtb_protocol.c` is a portable C implementation of the same packet framing, CRC-8/ATM and incremental parser used by the PC. It deliberately contains no GPIO, sensor, ESC, PWM or E-Stop hardware code. Native compiler tests run in CI so the PC and firmware implementations can be compared before an ESP-IDF transport/task layer is added.
+
+
+## ESP32-S3 / FreeRTOS skeleton
+
+firmware/esp-idf — ESP-IDF 5.x проект с задачами task_serial, task_sensors, task_esc и task_safety. Состояние совместно используется через mutex. UART работает на 230400 baud 8N1 только после назначения подтверждённых TX/RX GPIO в menuconfig. В конфигурации по умолчанию UART pins = -1 и serial task не запускает порт.
+
+task_serial обрабатывает HELLO, HEARTBEAT, STOP и отправляет 32-байтовую TELEMETRY каждые 50 мс. Потеря heartbeat более 2 секунд сбрасывает уставку в ноль. task_sensors пока публикует нулевые недостоверные значения с SENSOR_FAULT. Аппаратный interlock отмечен как unconfigured. task_esc не инициализирует PWM и держит фактический выход выключенным. Команды SET_THROTTLE/TARE/CALIBRATE отклоняются.
+
+См. docs/hardware-review.md для разбора загруженного PCB.zip и firmware/esp-idf/README.md для сборки.
