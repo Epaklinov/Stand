@@ -138,6 +138,23 @@ static uint8_t snapshot_status_flags(const mtb_shared_snapshot_t *snapshot) {
     return (uint8_t)(flags & 0xFFu);
 }
 
+static bool wait_for_esc_output_off(mtb_shared_state_t *shared) {
+    uint32_t elapsed_ms = 0u;
+    mtb_shared_snapshot_t snapshot;
+
+    while (elapsed_ms <= MTB_STOP_CONFIRM_TIMEOUT_MS) {
+        mtb_shared_state_snapshot(shared, &snapshot);
+        if (!snapshot.esc_output_active && snapshot.actual_throttle_permille == 0u) {
+            return true;
+        }
+        vTaskDelay(pdMS_TO_TICKS(MTB_STOP_CONFIRM_POLL_MS));
+        elapsed_ms += MTB_STOP_CONFIRM_POLL_MS;
+    }
+
+    mtb_shared_state_snapshot(shared, &snapshot);
+    return !snapshot.esc_output_active && snapshot.actual_throttle_permille == 0u;
+}
+
 static void send_hello_ack(mtb_serial_context_t *context) {
     uint8_t payload[MTB_HELLO_ACK_PAYLOAD_SIZE] = {0};
     uint16_t capabilities = MTB_CAP_TELEMETRY | MTB_CAP_STOP;
@@ -206,15 +223,27 @@ static void handle_packet(const mtb_packet_t *packet, void *argument) {
                 return;
             }
             mtb_shared_state_request_stop(context->shared);
-            mtb_shared_state_snapshot(context->shared, &snapshot);
-            send_status_ack(
-                context,
-                packet->sequence,
-                MTB_COMMAND_RESULT_OK,
-                snapshot_status_flags(&snapshot),
-                0u
-            );
-            ESP_LOGW(TAG, "STOP received; controller disarmed and throttle set to zero");
+            {
+                const bool output_off = wait_for_esc_output_off(context->shared);
+                if (!output_off) {
+                    mtb_shared_state_latch_safety_fault(context->shared);
+                }
+                mtb_shared_state_snapshot(context->shared, &snapshot);
+                send_status_ack(
+                    context,
+                    packet->sequence,
+                    output_off
+                        ? MTB_COMMAND_RESULT_OK
+                        : MTB_COMMAND_RESULT_STOP_TIMEOUT,
+                    snapshot_status_flags(&snapshot),
+                    snapshot.requested_throttle_permille
+                );
+                if (output_off) {
+                    ESP_LOGW(TAG, "STOP confirmed: ESC output inactive");
+                } else {
+                    ESP_LOGE(TAG, "STOP timeout: ESC output is still active");
+                }
+            }
             break;
 
         case MTB_MSG_ARM: {
@@ -260,15 +289,27 @@ static void handle_packet(const mtb_packet_t *packet, void *argument) {
                 return;
             }
             mtb_shared_state_disarm(context->shared);
-            mtb_shared_state_snapshot(context->shared, &snapshot);
-            send_status_ack(
-                context,
-                packet->sequence,
-                MTB_COMMAND_RESULT_OK,
-                snapshot_status_flags(&snapshot),
-                0u
-            );
-            ESP_LOGI(TAG, "DISARM received; armed state cleared");
+            {
+                const bool output_off = wait_for_esc_output_off(context->shared);
+                if (!output_off) {
+                    mtb_shared_state_latch_safety_fault(context->shared);
+                }
+                mtb_shared_state_snapshot(context->shared, &snapshot);
+                send_status_ack(
+                    context,
+                    packet->sequence,
+                    output_off
+                        ? MTB_COMMAND_RESULT_OK
+                        : MTB_COMMAND_RESULT_STOP_TIMEOUT,
+                    snapshot_status_flags(&snapshot),
+                    snapshot.requested_throttle_permille
+                );
+                if (output_off) {
+                    ESP_LOGI(TAG, "DISARM confirmed: ESC output inactive");
+                } else {
+                    ESP_LOGE(TAG, "DISARM timeout: ESC output is still active");
+                }
+            }
             break;
 
         case MTB_MSG_SET_THROTTLE: {
