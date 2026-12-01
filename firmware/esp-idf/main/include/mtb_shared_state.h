@@ -87,6 +87,7 @@ void mtb_shared_state_publish_sensors(
 );
 void mtb_shared_state_set_esc_feedback(
     mtb_shared_state_t *state,
+    uint64_t now_ms,
     uint16_t actual_throttle_permille,
     bool output_active
 );
