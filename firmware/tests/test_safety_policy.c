@@ -89,6 +89,15 @@ static void test_sensor_fault_inhibits_output(void) {
     assert(decision.inhibit_output);
 }
 
+static void test_disconnected_host_inhibits_output(void) {
+    mtb_safety_input_t input = safe_input();
+    input.host_connected = false;
+
+    const mtb_safety_decision_t decision = evaluate(&input, 10500u);
+    assert(decision.inhibit_output);
+    assert(!decision.host_heartbeat_timeout);
+}
+
 static void test_unconfigured_interlock_fails_closed(void) {
     mtb_safety_input_t input = safe_input();
     input.hardware_interlock_configured = false;
@@ -133,6 +142,7 @@ int main(void) {
     test_overcurrent_trip_boundary();
     test_overtemperature_trip_boundary();
     test_sensor_fault_inhibits_output();
+    test_disconnected_host_inhibits_output();
     test_unconfigured_interlock_fails_closed();
     test_latched_fault_cannot_be_cleared_by_healthy_inputs();
     test_estop_latches_fault();
