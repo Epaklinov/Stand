@@ -331,3 +331,35 @@ def test_telemetry_armed_flag_is_exposed_to_pc_model() -> None:
 
     assert telemetry.armed is True
     assert telemetry.state.value == "ready"
+
+
+def test_stop_ack_with_estop_flag_keeps_serial_device_in_error() -> None:
+    device = SerialBench("COM_TEST")
+    device.connected = True
+    device.state = BenchState.READY
+    device.latest = Telemetry(connected=True, device_mode="serial")
+
+    device._apply_status_ack((17, 0, FLAG_ESTOP, 0))
+
+    assert device.state == BenchState.ERROR
+    assert device.latest.state == BenchState.ERROR
+    assert device.latest.safety_message == "Аппаратный E-Stop активен"
+
+
+def test_stop_without_ack_is_not_reported_as_success() -> None:
+    class NoAckTransport:
+        async def send(self, _packet: Packet) -> None:
+            return None
+
+    async def scenario() -> None:
+        device = SerialBench("COM_TEST")
+        device.connected = True
+        device.capabilities = CAP_STOP
+        device.transport = NoAckTransport()
+
+        with pytest.raises(RuntimeError, match="не подтвердил STOP"):
+            await device.stop()
+
+        assert device.state == BenchState.ERROR
+
+    asyncio.run(scenario())
