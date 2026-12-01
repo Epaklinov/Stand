@@ -14,6 +14,8 @@ extern "C" {
 #define MTB_MSG_HEARTBEAT 0x03u
 #define MTB_MSG_SET_THROTTLE 0x10u
 #define MTB_MSG_STOP 0x11u
+#define MTB_MSG_ARM 0x14u
+#define MTB_MSG_DISARM 0x15u
 #define MTB_MSG_TARE 0x12u
 #define MTB_MSG_CALIBRATE 0x13u
 #define MTB_MSG_TELEMETRY 0x30u
