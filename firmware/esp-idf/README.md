@@ -33,7 +33,7 @@ Shared state is protected by a FreeRTOS mutex. The application uses the portable
 - The hardware E-Stop input is not configured.
 - The HARDWARE_INTERLOCK_UNCONFIGURED telemetry flag remains active.
 - ARM is parsed and evaluated by fail-closed safety policy; it is rejected while sensors, hardware interlock or ESC driver are unavailable.
-- DISARM and STOP clear the armed state and zero requested/actual throttle. STATUS ACKs report the result.
+- DISARM and STOP clear ARMED and requested throttle immediately, but retain actual ESC feedback until task_esc confirms PWM/output inactive. STATUS ACK reports OK only after actual throttle is zero and ESC output is inactive; otherwise STOP_TIMEOUT is returned after 500 ms and the fault is latched.
 - SET_THROTTLE is parsed and passed through ARM/safety/command-ID/lease admission policy. It is rejected as NOT_ARMED, SAFETY_INHIBIT or OUTPUT_DISABLED in this build and never changes the throttle request.
 - A future accepted nonzero throttle command has a 50–250 ms lease. task_safety and the ESC feedback guard independently enforce its deadline; expiry disarms, zeros throttle and latches THROTTLE_LEASE_EXPIRED (telemetry bit 7).
 - TARE, CALIBRATE and test commands are rejected.
