@@ -128,6 +128,12 @@ class SerialBridge:
     async def open(self) -> None:
         if self.connected:
             return
+        # A reopened port must not inherit buffered partial frames or stale packets.
+        if self._serial is not None or self._reader_task is not None:
+            await self.close()
+        self._parser = PacketParser()
+        self._packets = asyncio.Queue(maxsize=128)
+        self.last_error = None
         try:
             import serial
         except ImportError as exc:
@@ -222,6 +228,8 @@ class SerialBench:
         self._first_telemetry = asyncio.Event()
         self._last_telemetry_at = 0.0
         self._sequence = 0
+        self._last_rx_sequence: int | None = None
+        self._stale_packets = 0
 
     async def connect(self) -> None:
         if self.connected:
@@ -287,6 +295,21 @@ class SerialBench:
             raise RuntimeError(f"Потеря телеметрии от {self.port}: {age:.1f} с")
         return self.latest.model_copy(deep=True, update={"stop_enabled": self.stop_enabled})
 
+    def _accept_rx_sequence(self, sequence: int) -> bool:
+        """Accept forward uint16 sequence movement, including wraparound.
+
+        Duplicate and old packets are ignored. A gap is allowed because UART
+        telemetry may be dropped by the bounded receive queue.
+        """
+        if self._last_rx_sequence is None:
+            self._last_rx_sequence = sequence
+            return True
+        delta = (sequence - self._last_rx_sequence) & 0xFFFF
+        if delta == 0 or delta >= 0x8000:
+            return False
+        self._last_rx_sequence = sequence
+        return True
+
     async def _send(self, message_type: int, payload: bytes = b"") -> None:
         self._sequence = (self._sequence + 1) & 0xFFFF
         await self.transport.send(Packet(message_type, self._sequence, payload))
@@ -306,6 +329,9 @@ class SerialBench:
                         f"Версия протокола устройства {packet.version}, "
                         f"ожидалась {PROTOCOL_VERSION}"
                     )
+                if not self._accept_rx_sequence(packet.sequence):
+                    self._stale_packets += 1
+                    continue
                 if packet.message_type == MSG_HELLO_ACK:
                     if len(packet.payload) != HELLO_ACK_STRUCT.size:
                         raise ProtocolError("Неверный размер HELLO_ACK")
