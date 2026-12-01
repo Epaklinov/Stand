@@ -8,6 +8,17 @@
 extern "C" {
 #endif
 
+typedef enum {
+    MTB_ARM_RESULT_OK = 0,
+    MTB_ARM_RESULT_INVALID = 1,
+    MTB_ARM_RESULT_NOT_ARMED = 2,
+    MTB_ARM_RESULT_SAFETY_INHIBIT = 3,
+    MTB_ARM_RESULT_OUTPUT_DISABLED = 4,
+    MTB_ARM_RESULT_REPLAY = 5,
+    MTB_ARM_RESULT_HOST_DISCONNECTED = 6,
+    MTB_ARM_RESULT_ALREADY_ARMED = 7
+} mtb_arm_result_t;
+
 typedef struct {
     bool host_connected;
     bool sensor_fault;
@@ -39,6 +50,17 @@ mtb_safety_decision_t mtb_safety_evaluate(
     uint32_t heartbeat_timeout_ms,
     uint32_t overcurrent_trip_ma,
     int16_t overtemperature_trip_centi_c
+);
+
+mtb_arm_result_t mtb_safety_evaluate_arm(
+    const mtb_safety_input_t *input,
+    uint64_t now_ms,
+    uint32_t heartbeat_timeout_ms,
+    uint32_t overcurrent_trip_ma,
+    int16_t overtemperature_trip_centi_c,
+    bool esc_driver_ready,
+    uint32_t nonce,
+    uint32_t last_arm_nonce
 );
 
 #ifdef __cplusplus
