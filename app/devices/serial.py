@@ -383,6 +383,7 @@ class SerialBench:
             self.transport.last_error = str(exc)
             self.connected = False
             self.state = BenchState.ERROR
+            await self.transport.close()
 
     async def _send(self, message_type: int, payload: bytes = b"") -> None:
         self._sequence = (self._sequence + 1) & 0xFFFF
@@ -432,6 +433,7 @@ class SerialBench:
             self.transport.last_error = str(exc)
             self.connected = False
             self.state = BenchState.ERROR
+            await self.transport.close()
 
 
 def serial_ports() -> dict[str, Any]:
