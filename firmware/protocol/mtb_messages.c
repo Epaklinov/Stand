@@ -4,6 +4,13 @@ static uint16_t read_u16_le(const uint8_t *input) {
     return (uint16_t)input[0] | ((uint16_t)input[1] << 8u);
 }
 
+static uint32_t read_u32_le(const uint8_t *input) {
+    return (uint32_t)input[0]
+        | ((uint32_t)input[1] << 8u)
+        | ((uint32_t)input[2] << 16u)
+        | ((uint32_t)input[3] << 24u);
+}
+
 static void write_u16_le(uint8_t *output, uint16_t value) {
     output[0] = (uint8_t)(value & 0xFFu);
     output[1] = (uint8_t)((value >> 8u) & 0xFFu);
@@ -14,6 +21,23 @@ static void write_u32_le(uint8_t *output, uint32_t value) {
     output[1] = (uint8_t)((value >> 8u) & 0xFFu);
     output[2] = (uint8_t)((value >> 16u) & 0xFFu);
     output[3] = (uint8_t)((value >> 24u) & 0xFFu);
+}
+
+bool mtb_decode_arm_payload(
+    const uint8_t *payload,
+    size_t payload_length,
+    uint32_t *nonce
+) {
+    if (
+        payload == NULL
+        || nonce == NULL
+        || payload_length != MTB_ARM_PAYLOAD_SIZE
+    ) {
+        return false;
+    }
+
+    *nonce = read_u32_le(payload);
+    return *nonce != 0u;
 }
 
 bool mtb_decode_throttle_command(
