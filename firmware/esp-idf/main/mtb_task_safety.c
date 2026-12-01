@@ -1,5 +1,6 @@
 #include "mtb_tasks.h"
 
+#include "esp_err.h"
 #include "esp_log.h"
 #include "esp_task_wdt.h"
 #include "esp_timer.h"
