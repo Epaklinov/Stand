@@ -2,6 +2,7 @@
 
 #include <assert.h>
 #include <stdio.h>
+#include <stddef.h>
 
 #define HEARTBEAT_TIMEOUT_MS 1500u
 #define OVERCURRENT_TRIP_MA 30000u
