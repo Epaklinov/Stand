@@ -364,3 +364,15 @@ def test_stop_without_ack_is_not_reported_as_success() -> None:
         assert device.state == BenchState.ERROR
 
     asyncio.run(scenario())
+
+
+def test_throttle_lease_expiry_flag_is_reported_as_error() -> None:
+    from app.devices.serial import FLAG_THROTTLE_LEASE_EXPIRED
+
+    payload = TELEMETRY_STRUCT.pack(
+        10, FLAG_THROTTLE_LEASE_EXPIRED, 0, 0, 0, 0, 24_000, 0, 2_500, 0
+    )
+    telemetry = decode_telemetry(Packet(MSG_TELEMETRY, 11, payload))
+
+    assert telemetry.state == BenchState.ERROR
+    assert "lease команды газа" in (telemetry.safety_message or "")
