@@ -1,4 +1,16 @@
-from app.protocol import Packet, PacketParser, crc8_atm, encode_packet
+import pytest
+
+from app.protocol import (
+    STATUS_ACK_STRUCT,
+    THROTTLE_COMMAND_STRUCT,
+    Packet,
+    PacketParser,
+    ProtocolError,
+    crc8_atm,
+    decode_status_ack,
+    encode_packet,
+    encode_throttle_command,
+)
 
 
 def test_crc8_atm_check_value() -> None:
@@ -29,16 +41,6 @@ def test_corrupt_frame_is_discarded_and_next_frame_recovers() -> None:
         Packet(message_type=2, sequence=2, payload=b"ok")
     ]
 
-
-import pytest
-
-from app.protocol import (
-    STATUS_ACK_STRUCT,
-    THROTTLE_COMMAND_STRUCT,
-    ProtocolError,
-    decode_status_ack,
-    encode_throttle_command,
-)
 
 
 def test_throttle_command_codec_has_fixed_little_endian_layout() -> None:
