@@ -10,7 +10,7 @@
 <body>
   <header class="topbar">
     <div><div class="eyebrow">ENGINEERING CONTROL SYSTEM</div><h1>Motor Test Bench</h1></div>
-    <div class="connection"><span id="connectionDot" class="dot"></span><span id="connectionText">Не подключён</span><span class="mode-tag">SIMULATOR</span></div>
+    <div class="connection"><span id="connectionDot" class="dot"></span><span id="connectionText">Не подключён</span><span class="mode-tag" id="modeTag">SIMULATOR</span></div>
   </header>
   <main class="layout">
     <section class="main-column">
@@ -39,6 +39,17 @@
     <aside class="side-column">
       <div class="panel control-panel">
         <div class="eyebrow">OPERATOR CONSOLE</div><h2>Управление</h2>
+        <div class="device-setup">
+          <label for="deviceMode">Источник данных</label>
+          <select id="deviceMode">
+            <option value="simulator">Симулятор</option>
+            <option value="serial">ESP32-S3 · USB Serial</option>
+          </select>
+          <div id="serialPortRow" class="serial-port-row hidden">
+            <div class="label-row"><label for="serialPort">COM / Serial port</label><button id="refreshPorts" class="button button-quiet">Обновить</button></div>
+            <select id="serialPort"><option value="">Поиск портов…</option></select>
+          </div>
+        </div>
         <button id="connectBtn" class="button button-primary full">Подключить симулятор</button>
         <div class="control-block">
           <div class="label-row"><label for="throttleSlider">Газ</label><strong id="throttleValue">0%</strong></div>
@@ -68,7 +79,7 @@
         <div class="separator"></div>
         <div class="eyebrow">SENSOR SETUP</div>
         <div class="button-row"><button id="tareBtn" class="button button-secondary" disabled>Тарировать</button><button id="calibrateBtn" class="button button-secondary" disabled>Калибровка</button></div>
-        <div class="safety-note"><strong>Режим симуляции.</strong> Данные синтетические и не характеризуют реальный двигатель. Подключение физического ESC в этой версии не поддерживается.</div>
+        <div id="modeSafetyNote" class="safety-note"><strong>Режим симуляции.</strong> Данные синтетические и не характеризуют реальный двигатель. Подключение физического ESC в этой версии не поддерживается.</div>
       </div>
       <div class="panel events-panel"><div class="eyebrow">SYSTEM EVENTS</div><h2>Состояние системы</h2><div id="eventLog" class="event-log"><div class="event">Ожидание подключения</div></div></div>
     </aside>
