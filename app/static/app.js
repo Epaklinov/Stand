@@ -177,7 +177,14 @@ $("connectBtn").addEventListener("click", async () => {
     if (connected) {
       const status = await api("/disconnect");
       setConnected(false, false, status.device || connectedMode);
-      logEvent("Устройство отключено");
+      if (status.state === "error") {
+        logEvent(
+          status.last_error || "Устройство отключено, но остановка не подтверждена",
+          "error"
+        );
+      } else {
+        logEvent("Устройство отключено после подтверждения STOP");
+      }
       return;
     }
     const mode = $("deviceMode").value;
@@ -198,8 +205,18 @@ $("applyThrottle").addEventListener("click", async () => {
   catch (error) { logEvent(error.message, "error"); }
 });
 $("stopBtn").addEventListener("click", async () => {
-  try { await api("/stop"); $("throttleSlider").value = 0; logEvent("Команда STOP отправлена", "warn"); await refreshFiles(); }
-  catch (error) { logEvent(error.message, "error"); }
+  try {
+    const status = await api("/stop");
+    $("throttleSlider").value = 0;
+    if (status.state === "error") {
+      logEvent(status.last_error || "Контроллер не подтвердил STOP", "error");
+    } else {
+      logEvent("STOP подтверждён контроллером; выход установлен в ноль", "warn");
+    }
+    await refreshFiles();
+  } catch (error) {
+    logEvent(error.message, "error");
+  }
 });
 $("testMode").addEventListener("change", () => {
   $("linearFields").classList.toggle("hidden", $("testMode").value !== "linear");
