@@ -8,6 +8,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "mtb_messages.h"
+#include "mtb_safety_policy.h"
 
 typedef struct {
     bool host_connected;
@@ -17,6 +18,8 @@ typedef struct {
     bool communication_fault;
     bool safety_latched;
     bool esc_output_active;
+    bool armed;
+    uint32_t last_arm_nonce;
     uint16_t requested_throttle_permille;
     uint16_t actual_throttle_permille;
     uint64_t last_host_heartbeat_ms;
@@ -49,6 +52,16 @@ void mtb_shared_state_snapshot(mtb_shared_state_t *state, mtb_shared_snapshot_t 
 void mtb_shared_state_on_hello(mtb_shared_state_t *state, uint64_t now_ms);
 void mtb_shared_state_on_heartbeat(mtb_shared_state_t *state, uint64_t now_ms);
 void mtb_shared_state_request_stop(mtb_shared_state_t *state);
+void mtb_shared_state_disarm(mtb_shared_state_t *state);
+uint8_t mtb_shared_state_try_arm(
+    mtb_shared_state_t *state,
+    uint32_t nonce,
+    uint64_t now_ms,
+    uint32_t heartbeat_timeout_ms,
+    uint32_t overcurrent_trip_ma,
+    int16_t overtemperature_trip_centi_c,
+    bool esc_driver_ready
+);
 void mtb_shared_state_on_link_timeout(mtb_shared_state_t *state);
 void mtb_shared_state_latch_hardware_estop(mtb_shared_state_t *state);
 void mtb_shared_state_latch_safety_fault(mtb_shared_state_t *state);
