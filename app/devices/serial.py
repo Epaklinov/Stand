@@ -36,6 +36,7 @@ STOP_ACK_TIMEOUT_S = 1.0
 CAP_TELEMETRY = 1 << 0
 CAP_STOP = 1 << 1
 FLAG_ESTOP = 1 << 0
+FLAG_ESC_OUTPUT_ACTIVE = 1 << 1
 FLAG_SENSOR_FAULT = 1 << 2
 FLAG_LINK_TIMEOUT = 1 << 3
 FLAG_HARDWARE_INTERLOCK_UNCONFIGURED = 1 << 4
@@ -109,6 +110,7 @@ def decode_telemetry(packet: Packet) -> Telemetry:
     current_a = current_ma / 1000.0
     power_w = voltage_v * current_a
     emergency_stop = bool(flags & FLAG_ESTOP)
+    esc_output_active = bool(flags & FLAG_ESC_OUTPUT_ACTIVE)
     sensor_fault = bool(flags & FLAG_SENSOR_FAULT)
     link_timeout = bool(flags & FLAG_LINK_TIMEOUT)
     interlock_unconfigured = bool(flags & FLAG_HARDWARE_INTERLOCK_UNCONFIGURED)
@@ -156,6 +158,7 @@ def decode_telemetry(packet: Packet) -> Telemetry:
         hx711_raw=hx711_raw,
         emergency_stop=emergency_stop,
         armed=armed,
+        esc_output_active=esc_output_active,
         safety_message="; ".join(messages) or None,
         device_mode="serial",
         control_enabled=False,
@@ -322,8 +325,8 @@ class SerialBench:
                     raise RuntimeError(
                         f"Контроллер отклонил STOP: result_code={ack[1]}"
                     )
-                if ack[2] & FLAG_ARMED or ack[3] != 0:
-                    raise RuntimeError("Контроллер не подтвердил DISARM/нулевую уставку после STOP")
+                if ack[2] & (FLAG_ARMED | FLAG_ESC_OUTPUT_ACTIVE) or ack[3] != 0:
+                    raise RuntimeError("Контроллер не подтвердил DISARM/нулевой уставки и отключение ESC output")
             self._heartbeat_task = asyncio.create_task(
                 self._heartbeat_loop(), name="serial-host-heartbeat"
             )
@@ -375,9 +378,9 @@ class SerialBench:
         if ack[1] != COMMAND_RESULT_OK:
             self.state = BenchState.ERROR
             raise RuntimeError(f"Контроллер отклонил STOP: result_code={ack[1]}")
-        if ack[2] & FLAG_ARMED or ack[3] != 0:
+        if ack[2] & (FLAG_ARMED | FLAG_ESC_OUTPUT_ACTIVE) or ack[3] != 0:
             self.state = BenchState.ERROR
-            raise RuntimeError("Контроллер не подтвердил DISARM/нулевую уставку после STOP")
+            raise RuntimeError("Контроллер не подтвердил DISARM/нулевую уставку и отключение ESC output")
         if self.state != BenchState.ERROR:
             self.state = BenchState.READY
 
@@ -418,6 +421,7 @@ class SerialBench:
         updates: dict[str, Any] = {
             "commanded_throttle": accepted_permille / 10.0,
             "armed": bool(status_flags & FLAG_ARMED),
+            "esc_output_active": bool(status_flags & FLAG_ESC_OUTPUT_ACTIVE),
         }
         if status_flags & ACK_FAULT_FLAGS or result_code != COMMAND_RESULT_OK:
             self.state = BenchState.ERROR
