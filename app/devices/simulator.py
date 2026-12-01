@@ -126,7 +126,7 @@ class SimulatedBench:
             hx711_raw=raw,
             emergency_stop=self._emergency_stop,
             safety_message=self._safety_message,
-            measurements_valid=True,
+            measurements_valid=self.connected,
         )
 
     @staticmethod
