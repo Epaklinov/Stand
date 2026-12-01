@@ -96,11 +96,6 @@ uint8_t mtb_shared_state_try_arm(
         return MTB_COMMAND_RESULT_SAFETY_INHIBIT;
     }
 
-    if (state->value.armed) {
-        xSemaphoreGive(state->mutex);
-        return MTB_COMMAND_RESULT_ALREADY_ARMED;
-    }
-
     input.host_connected = state->value.host_connected;
     input.sensor_fault = state->value.sensor_fault;
     input.hardware_estop_active = state->value.hardware_estop_active;
@@ -122,8 +117,20 @@ uint8_t mtb_shared_state_try_arm(
         state->value.last_arm_nonce
     );
     if (result == MTB_ARM_RESULT_OK) {
+        if (state->value.armed) {
+            xSemaphoreGive(state->mutex);
+            return MTB_COMMAND_RESULT_ALREADY_ARMED;
+        }
         state->value.armed = true;
         state->value.last_arm_nonce = nonce;
+        state->value.requested_throttle_permille = 0u;
+        state->value.actual_throttle_permille = 0u;
+        state->value.esc_output_active = false;
+    } else if (
+        result != MTB_ARM_RESULT_REPLAY
+        && result != MTB_ARM_RESULT_INVALID
+    ) {
+        state->value.armed = false;
         state->value.requested_throttle_permille = 0u;
         state->value.actual_throttle_permille = 0u;
         state->value.esc_output_active = false;
