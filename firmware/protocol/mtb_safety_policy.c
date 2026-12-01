@@ -2,7 +2,6 @@
 
 #include <stddef.h>
 
-#include "mtb_messages.h"
 
 mtb_safety_decision_t mtb_safety_evaluate(
     const mtb_safety_input_t *input,
