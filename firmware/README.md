@@ -19,3 +19,10 @@ From the repository root:
     /tmp/mtb_protocol_test
 
 Protocol source of truth: docs/protocol.md.
+
+
+## ESP32-S3 application
+
+The ESP-IDF project skeleton lives in firmware/esp-idf. It contains the four FreeRTOS tasks, mutex-protected shared state, UART protocol handling, heartbeat watchdog and safe output-inhibit behavior. See firmware/esp-idf/README.md.
+
+The current BOM from the uploaded PCB archive contains connectors/passives only. GPIO mapping, sensor drivers, hardware E-Stop and ESC PWM remain unconfigured. Do not connect a motor expecting this skeleton to control it.
