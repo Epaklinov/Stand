@@ -41,12 +41,14 @@ FLAG_LINK_TIMEOUT = 1 << 3
 FLAG_HARDWARE_INTERLOCK_UNCONFIGURED = 1 << 4
 FLAG_SAFETY_LATCHED = 1 << 5
 FLAG_ARMED = 1 << 6
+FLAG_THROTTLE_LEASE_EXPIRED = 1 << 7
 ACK_FAULT_FLAGS = (
     FLAG_ESTOP
     | FLAG_SENSOR_FAULT
     | FLAG_LINK_TIMEOUT
     | FLAG_HARDWARE_INTERLOCK_UNCONFIGURED
     | FLAG_SAFETY_LATCHED
+    | FLAG_THROTTLE_LEASE_EXPIRED
 )
 
 # Draft v1 payload, all little-endian:
@@ -112,6 +114,7 @@ def decode_telemetry(packet: Packet) -> Telemetry:
     interlock_unconfigured = bool(flags & FLAG_HARDWARE_INTERLOCK_UNCONFIGURED)
     safety_latched = bool(flags & FLAG_SAFETY_LATCHED)
     armed = bool(flags & FLAG_ARMED)
+    throttle_lease_expired = bool(flags & FLAG_THROTTLE_LEASE_EXPIRED)
     messages = []
     if emergency_stop:
         messages.append("Аппаратный E-Stop активен")
@@ -123,6 +126,8 @@ def decode_telemetry(packet: Packet) -> Telemetry:
         messages.append("Аппаратная блокировка не настроена")
     if safety_latched:
         messages.append("Защёлкнута программная аварийная защита")
+    if throttle_lease_expired:
+        messages.append("Истёк lease команды газа")
 
     return Telemetry(
         timestamp=datetime.now(UTC),
@@ -135,6 +140,7 @@ def decode_telemetry(packet: Packet) -> Telemetry:
                 or link_timeout
                 or interlock_unconfigured
                 or safety_latched
+                or throttle_lease_expired
             )
             else BenchState.READY
         ),
@@ -404,6 +410,8 @@ class SerialBench:
             messages.append("Аппаратная блокировка не настроена")
         if status_flags & FLAG_SAFETY_LATCHED:
             messages.append("Защёлкнута программная аварийная защита")
+        if status_flags & FLAG_THROTTLE_LEASE_EXPIRED:
+            messages.append("Истёк lease команды газа")
         if result_code != COMMAND_RESULT_OK:
             messages.append(f"Команда отклонена: result_code={result_code}")
 
