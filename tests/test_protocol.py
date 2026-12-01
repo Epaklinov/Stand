@@ -3,11 +3,13 @@ import pytest
 from app.protocol import (
     STATUS_ACK_STRUCT,
     THROTTLE_COMMAND_STRUCT,
+    ARM_STRUCT,
     Packet,
     PacketParser,
     ProtocolError,
     crc8_atm,
     decode_status_ack,
+    encode_arm_request,
     encode_packet,
     encode_throttle_command,
 )
@@ -74,9 +76,6 @@ def test_status_ack_codec_round_trip_and_length_validation() -> None:
         decode_status_ack(b"short")
     with pytest.raises(ProtocolError, match="accepted_permille"):
         decode_status_ack(STATUS_ACK_STRUCT.pack(1, 0, 0, 1001))
-
-
-from app.protocol import ARM_STRUCT, encode_arm_request
 
 
 def test_arm_nonce_codec_matches_little_endian_wire_format() -> None:
