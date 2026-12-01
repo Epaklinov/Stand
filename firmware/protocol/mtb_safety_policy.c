@@ -14,6 +14,17 @@ bool mtb_safety_esc_feedback_is_fresh(
         && (now_ms - last_feedback_ms) <= max_age_ms;
 }
 
+bool mtb_safety_sensor_feedback_is_fresh(
+    bool feedback_valid,
+    uint64_t now_ms,
+    uint64_t last_sample_ms,
+    uint32_t max_age_ms
+) {
+    return feedback_valid
+        && now_ms >= last_sample_ms
+        && (now_ms - last_sample_ms) <= max_age_ms;
+}
+
 mtb_safety_decision_t mtb_safety_evaluate(
     const mtb_safety_input_t *input,
     uint64_t now_ms,
