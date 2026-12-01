@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import csv
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -27,7 +27,7 @@ class CsvSessionLogger:
     def start(self, prefix: str = "test") -> str:
         self.close()
         safe_prefix = re.sub(r"[^a-zA-Z0-9_-]", "", prefix) or "test"
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         path = self.directory / f"{safe_prefix}_{stamp}.csv"
         self._file = path.open("w", newline="", encoding="utf-8")
         self._writer = csv.DictWriter(self._file, fieldnames=FIELDS)
@@ -56,7 +56,7 @@ class CsvSessionLogger:
         files = sorted(self.directory.glob("*.csv"), key=lambda p: p.stat().st_mtime, reverse=True)
         return [
             {"name": p.name, "size_bytes": p.stat().st_size,
-             "modified": datetime.fromtimestamp(p.stat().st_mtime, timezone.utc).isoformat()}
+             "modified": datetime.fromtimestamp(p.stat().st_mtime, UTC).isoformat()}
             for p in files
         ]
 
