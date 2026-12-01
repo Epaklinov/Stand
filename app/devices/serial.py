@@ -1,0 +1,334 @@
+from __future__ import annotations
+
+import asyncio
+import struct
+import time
+from datetime import UTC, datetime
+from typing import Any
+
+from app.models import BenchState, Telemetry
+from app.protocol import PROTOCOL_VERSION, Packet, PacketParser, ProtocolError, encode_packet
+
+BAUDRATE = 230400
+READ_TIMEOUT_S = 0.1
+HANDSHAKE_TIMEOUT_S = 2.0
+TELEMETRY_TIMEOUT_S = 1.5
+
+MSG_HELLO = 0x01
+MSG_HELLO_ACK = 0x02
+MSG_STOP = 0x11
+MSG_TELEMETRY = 0x30
+MSG_ERROR = 0x7F
+
+CAP_TELEMETRY = 1 << 0
+CAP_STOP = 1 << 1
+FLAG_ESTOP = 1 << 0
+FLAG_SENSOR_FAULT = 1 << 2
+
+# Draft v1 payload, all little-endian:
+# uptime_ms:u32, flags:u16, commanded_permille:u16, actual_permille:u16,
+# thrust_mg:i32, rpm:u32, bus_mv:u32, current_ma:u32,
+# temperature_centi_c:i16, hx711_raw:i32 = 32 bytes.
+TELEMETRY_STRUCT = struct.Struct("<IHHHiIIIhi")
+HELLO_ACK_STRUCT = struct.Struct("<BBH")  # fw_major:u8, fw_minor:u8, capabilities:u16
+
+
+def list_serial_ports() -> dict[str, Any]:
+    try:
+        from serial.tools import list_ports
+    except ImportError:
+        return {
+            "available": False,
+            "ports": [],
+            "install_hint": "Install pySerial with: python -m pip install pyserial",
+        }
+
+    ports = [
+        {
+            "device": item.device,
+            "description": item.description or "Serial device",
+            "hwid": item.hwid or "",
+        }
+        for item in list_ports.comports()
+    ]
+    return {"available": True, "ports": ports, "install_hint": None}
+
+
+def decode_telemetry(packet: Packet) -> Telemetry:
+    if packet.version != PROTOCOL_VERSION:
+        raise ProtocolError(f"Неподдерживаемая версия протокола: {packet.version}")
+    if packet.message_type != MSG_TELEMETRY:
+        raise ProtocolError(f"Ожидался TELEMETRY, получен type=0x{packet.message_type:02X}")
+    if len(packet.payload) != TELEMETRY_STRUCT.size:
+        raise ProtocolError(
+            f"Неверная длина TELEMETRY: {len(packet.payload)}, "
+            f"ожидалось {TELEMETRY_STRUCT.size} байт"
+        )
+
+    (
+        _uptime_ms,
+        flags,
+        commanded_permille,
+        actual_permille,
+        thrust_mg,
+        rpm,
+        bus_mv,
+        current_ma,
+        temperature_centi_c,
+        hx711_raw,
+    ) = TELEMETRY_STRUCT.unpack(packet.payload)
+
+    thrust_g = max(0.0, thrust_mg / 1000.0)
+    voltage_v = bus_mv / 1000.0
+    current_a = current_ma / 1000.0
+    power_w = voltage_v * current_a
+    emergency_stop = bool(flags & FLAG_ESTOP)
+    sensor_fault = bool(flags & FLAG_SENSOR_FAULT)
+    messages = []
+    if emergency_stop:
+        messages.append("Аппаратный E-Stop активен")
+    if sensor_fault:
+        messages.append("Контроллер сообщил об ошибке датчика")
+
+    return Telemetry(
+        timestamp=datetime.now(UTC),
+        connected=True,
+        state=BenchState.ERROR if emergency_stop or sensor_fault else BenchState.READY,
+        commanded_throttle=commanded_permille / 10.0,
+        actual_throttle=actual_permille / 10.0,
+        thrust_g=thrust_g,
+        rpm=float(rpm),
+        voltage_v=voltage_v,
+        current_a=current_a,
+        power_w=power_w,
+        temperature_c=temperature_centi_c / 100.0,
+        efficiency_g_w=thrust_g / power_w if power_w > 0 else 0.0,
+        hx711_raw=hx711_raw,
+        emergency_stop=emergency_stop,
+        safety_message="; ".join(messages) or None,
+        device_mode="serial",
+        control_enabled=False,
+    )
+
+
+class SerialBridge:
+    """Async wrapper around pySerial with framed packet RX/TX."""
+
+    def __init__(self, port: str, baudrate: int = BAUDRATE) -> None:
+        self.port = port
+        self.baudrate = baudrate
+        self._serial = None
+        self._parser = PacketParser()
+        self._packets: asyncio.Queue[Packet] = asyncio.Queue(maxsize=128)
+        self._reader_task: asyncio.Task[None] | None = None
+        self._write_lock = asyncio.Lock()
+        self.connected = False
+        self.last_error: str | None = None
+
+    async def open(self) -> None:
+        if self.connected:
+            return
+        try:
+            import serial
+        except ImportError as exc:
+            raise RuntimeError(
+                "pySerial не установлен. Выполните: python -m pip install pyserial"
+            ) from exc
+
+        try:
+            self._serial = await asyncio.to_thread(
+                serial.Serial,
+                self.port,
+                self.baudrate,
+                timeout=READ_TIMEOUT_S,
+                write_timeout=0.5,
+            )
+        except Exception as exc:  # noqa: BLE001 - OS/driver error surfaced to UI
+            raise RuntimeError(f"Не удалось открыть {self.port}: {exc}") from exc
+
+        self.connected = True
+        self.last_error = None
+        self._reader_task = asyncio.create_task(self._read_loop(), name="serial-rx")
+
+    async def send(self, packet: Packet) -> None:
+        if not self.connected or self._serial is None:
+            raise RuntimeError("Serial-порт не открыт")
+        frame = encode_packet(packet)
+        async with self._write_lock:
+            await asyncio.to_thread(self._serial.write, frame)
+            await asyncio.to_thread(self._serial.flush)
+
+    async def receive(self, timeout: float) -> Packet:
+        return await asyncio.wait_for(self._packets.get(), timeout=timeout)
+
+    async def close(self) -> None:
+        self.connected = False
+        serial_obj = self._serial
+        self._serial = None
+        if serial_obj is not None:
+            try:
+                await asyncio.to_thread(serial_obj.close)
+            except Exception:  # noqa: BLE001 - best-effort OS handle cleanup
+                pass
+        task = self._reader_task
+        self._reader_task = None
+        if task is not None and task is not asyncio.current_task():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+    async def _read_loop(self) -> None:
+        try:
+            while self.connected and self._serial is not None:
+                chunk = await asyncio.to_thread(self._serial.read, 256)
+                if not chunk:
+                    continue
+                for packet in self._parser.feed(chunk):
+                    if self._packets.full():
+                        try:
+                            self._packets.get_nowait()
+                        except asyncio.QueueEmpty:
+                            pass
+                    self._packets.put_nowait(packet)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            self.last_error = str(exc)
+            self.connected = False
+
+
+class SerialBench:
+    """Read-only ESP32 adapter until the payload contract and hardware are approved."""
+
+    mode = "serial"
+    control_enabled = False
+
+    def __init__(self, port: str, baudrate: int = BAUDRATE) -> None:
+        self.port = port
+        self.transport = SerialBridge(port, baudrate)
+        self.connected = False
+        self.state = BenchState.DISCONNECTED
+        self.latest = Telemetry(device_mode="serial", control_enabled=False)
+        self.firmware_version: tuple[int, int] | None = None
+        self.capabilities = 0
+        self._consumer_task: asyncio.Task[None] | None = None
+        self._hello: asyncio.Future[None] | None = None
+        self._first_telemetry = asyncio.Event()
+        self._last_telemetry_at = 0.0
+        self._sequence = 0
+
+    async def connect(self) -> None:
+        if self.connected:
+            return
+        await self.transport.open()
+        loop = asyncio.get_running_loop()
+        self._hello = loop.create_future()
+        self._first_telemetry.clear()
+        self._consumer_task = asyncio.create_task(
+            self._consume_packets(), name="serial-device-consumer"
+        )
+        try:
+            await self._send(MSG_HELLO)
+            await asyncio.wait_for(self._hello, timeout=HANDSHAKE_TIMEOUT_S)
+            await asyncio.wait_for(self._first_telemetry.wait(), timeout=HANDSHAKE_TIMEOUT_S)
+        except Exception:
+            await self.close()
+            raise
+
+        self.connected = True
+        self.state = self.latest.state
+        self.latest.connected = True
+        if self.capabilities & CAP_STOP:
+            await self._send(MSG_STOP)
+
+    async def close(self) -> None:
+        self.connected = False
+        self.state = BenchState.DISCONNECTED
+        await self.transport.close()
+        task = self._consumer_task
+        self._consumer_task = None
+        if task is not None and task is not asyncio.current_task():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+
+    async def set_throttle(self, value: float) -> None:
+        raise RuntimeError(
+            "Управление приводом через Serial заблокировано: "
+            "сначала требуется согласовать payload и провести аппаратные испытания"
+        )
+
+    async def stop(self) -> None:
+        if self.connected and self.capabilities & CAP_STOP:
+            await self._send(MSG_STOP)
+        if self.connected and self.state != BenchState.ERROR:
+            self.state = BenchState.READY
+
+    async def tare(self) -> None:
+        raise RuntimeError("Тарирование реального датчика пока не реализовано")
+
+    async def calibrate(self, known_grams: float) -> None:
+        raise RuntimeError("Калибровка реального датчика пока не реализована")
+
+    async def read_telemetry(self) -> Telemetry:
+        if not self.connected:
+            raise RuntimeError("Serial-контроллер не подключён")
+        age = time.monotonic() - self._last_telemetry_at
+        if age > TELEMETRY_TIMEOUT_S:
+            await self.close()
+            self.state = BenchState.ERROR
+            raise RuntimeError(f"Потеря телеметрии от {self.port}: {age:.1f} с")
+        return self.latest.model_copy(deep=True)
+
+    async def _send(self, message_type: int, payload: bytes = b"") -> None:
+        self._sequence = (self._sequence + 1) & 0xFFFF
+        await self.transport.send(Packet(message_type, self._sequence, payload))
+
+    async def _consume_packets(self) -> None:
+        try:
+            while self.transport.connected:
+                try:
+                    packet = await self.transport.receive(timeout=0.25)
+                except TimeoutError:
+                    if self.transport.last_error:
+                        raise RuntimeError(self.transport.last_error)
+                    continue
+
+                if packet.version != PROTOCOL_VERSION:
+                    raise ProtocolError(
+                        f"Версия протокола устройства {packet.version}, "
+                        f"ожидалась {PROTOCOL_VERSION}"
+                    )
+                if packet.message_type == MSG_HELLO_ACK:
+                    if len(packet.payload) != HELLO_ACK_STRUCT.size:
+                        raise ProtocolError("Неверный размер HELLO_ACK")
+                    major, minor, capabilities = HELLO_ACK_STRUCT.unpack(packet.payload)
+                    self.firmware_version = (major, minor)
+                    self.capabilities = capabilities
+                    if not (capabilities & CAP_TELEMETRY):
+                        raise ProtocolError("Устройство не объявило capability TELEMETRY")
+                    if self._hello and not self._hello.done():
+                        self._hello.set_result(None)
+                elif packet.message_type == MSG_TELEMETRY:
+                    self.latest = decode_telemetry(packet)
+                    self._last_telemetry_at = time.monotonic()
+                    self._first_telemetry.set()
+                elif packet.message_type == MSG_ERROR:
+                    detail = packet.payload.decode("utf-8", errors="replace")[:200]
+                    raise RuntimeError(f"ESP32 сообщил об ошибке: {detail or 'unknown'}")
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            if self._hello and not self._hello.done():
+                self._hello.set_exception(exc)
+            self.transport.last_error = str(exc)
+            self.connected = False
+            self.state = BenchState.ERROR
+
+
+def serial_ports() -> dict[str, Any]:
+    return list_serial_ports()
