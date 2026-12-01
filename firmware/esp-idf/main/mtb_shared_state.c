@@ -94,6 +94,19 @@ void mtb_shared_state_latch_hardware_estop(mtb_shared_state_t *state) {
     }
 }
 
+void mtb_shared_state_latch_safety_fault(mtb_shared_state_t *state) {
+    if (state == NULL || state->mutex == NULL) {
+        return;
+    }
+    if (xSemaphoreTake(state->mutex, portMAX_DELAY) == pdTRUE) {
+        state->value.safety_latched = true;
+        state->value.requested_throttle_permille = 0u;
+        state->value.actual_throttle_permille = 0u;
+        state->value.esc_output_active = false;
+        xSemaphoreGive(state->mutex);
+    }
+}
+
 void mtb_shared_state_inhibit_output(mtb_shared_state_t *state) {
     if (state == NULL || state->mutex == NULL) {
         return;
