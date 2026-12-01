@@ -1,5 +1,9 @@
 #include "mtb_messages.h"
 
+static uint16_t read_u16_le(const uint8_t *input) {
+    return (uint16_t)input[0] | ((uint16_t)input[1] << 8u);
+}
+
 static void write_u16_le(uint8_t *output, uint16_t value) {
     output[0] = (uint8_t)(value & 0xFFu);
     output[1] = (uint8_t)((value >> 8u) & 0xFFu);
@@ -10,6 +14,49 @@ static void write_u32_le(uint8_t *output, uint32_t value) {
     output[1] = (uint8_t)((value >> 8u) & 0xFFu);
     output[2] = (uint8_t)((value >> 16u) & 0xFFu);
     output[3] = (uint8_t)((value >> 24u) & 0xFFu);
+}
+
+bool mtb_decode_throttle_command(
+    const uint8_t *payload,
+    size_t payload_length,
+    mtb_throttle_command_t *command
+) {
+    if (
+        payload == NULL
+        || command == NULL
+        || payload_length != MTB_THROTTLE_COMMAND_PAYLOAD_SIZE
+    ) {
+        return false;
+    }
+
+    command->command_id = read_u16_le(payload);
+    command->throttle_permille = read_u16_le(payload + 2u);
+    command->lease_ms = read_u16_le(payload + 4u);
+
+    return command->throttle_permille <= MTB_THROTTLE_MAX_PERMILLE
+        && command->lease_ms >= MTB_THROTTLE_MIN_LEASE_MS
+        && command->lease_ms <= MTB_THROTTLE_MAX_LEASE_MS;
+}
+
+bool mtb_encode_status_ack_payload(
+    const mtb_status_ack_t *ack,
+    uint8_t *output,
+    size_t output_capacity
+) {
+    if (
+        ack == NULL
+        || output == NULL
+        || output_capacity < MTB_STATUS_ACK_PAYLOAD_SIZE
+        || ack->accepted_permille > MTB_THROTTLE_MAX_PERMILLE
+    ) {
+        return false;
+    }
+
+    write_u16_le(output, ack->command_id);
+    output[2] = ack->result_code;
+    output[3] = ack->status_flags;
+    write_u16_le(output + 4u, ack->accepted_permille);
+    return true;
 }
 
 bool mtb_encode_hello_ack_payload(
