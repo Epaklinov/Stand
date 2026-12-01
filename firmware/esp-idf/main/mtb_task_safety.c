@@ -1,6 +1,7 @@
 #include "mtb_tasks.h"
 
 #include "esp_log.h"
+#include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "freertos/task.h"
 
@@ -13,6 +14,10 @@ void mtb_task_safety(void *argument) {
     TickType_t last_wake = xTaskGetTickCount();
     bool timeout_reported = false;
     bool interlock_reported = false;
+    bool overcurrent_reported = false;
+    bool overtemperature_reported = false;
+
+    ESP_ERROR_CHECK(esp_task_wdt_add(NULL));
 
     for (;;) {
         mtb_shared_snapshot_t snapshot;
@@ -33,6 +38,29 @@ void mtb_task_safety(void *argument) {
             timeout_reported = false;
         }
 
+        if (snapshot.current_ma > MTB_OVERCURRENT_TRIP_MA) {
+            mtb_shared_state_latch_safety_fault(state);
+            if (!overcurrent_reported) {
+                ESP_LOGE(TAG, "Overcurrent trip: %u mA exceeds %u mA",
+                         (unsigned)snapshot.current_ma, (unsigned)MTB_OVERCURRENT_TRIP_MA);
+                overcurrent_reported = true;
+            }
+        }
+
+        if (snapshot.temperature_centi_c > MTB_OVERTEMPERATURE_TRIP_CENTI_C) {
+            mtb_shared_state_latch_safety_fault(state);
+            if (!overtemperature_reported) {
+                ESP_LOGE(TAG, "Overtemperature trip: %d centi-C exceeds %d centi-C",
+                         (int)snapshot.temperature_centi_c,
+                         (int)MTB_OVERTEMPERATURE_TRIP_CENTI_C);
+                overtemperature_reported = true;
+            }
+        }
+
+        if (snapshot.hardware_estop_active) {
+            mtb_shared_state_latch_safety_fault(state);
+        }
+
         if (!snapshot.hardware_interlock_configured) {
             mtb_shared_state_inhibit_output(state);
             if (!interlock_reported) {
@@ -41,10 +69,14 @@ void mtb_task_safety(void *argument) {
             }
         }
 
-        if (snapshot.hardware_estop_active || snapshot.sensor_fault || snapshot.communication_fault) {
+        if (
+            snapshot.hardware_estop_active || snapshot.sensor_fault
+            || snapshot.communication_fault || snapshot.safety_latched
+        ) {
             mtb_shared_state_inhibit_output(state);
         }
 
+        ESP_ERROR_CHECK(esp_task_wdt_reset());
         vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(MTB_SAFETY_TASK_PERIOD_MS));
     }
 }
