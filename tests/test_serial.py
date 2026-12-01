@@ -310,3 +310,15 @@ def test_serial_protocol_error_closes_uart_transport() -> None:
         assert bridge.closed is True
 
     asyncio.run(scenario())
+
+
+def test_telemetry_armed_flag_is_exposed_to_pc_model() -> None:
+    from app.devices.serial import FLAG_ARMED
+
+    payload = TELEMETRY_STRUCT.pack(
+        10, FLAG_ARMED, 0, 0, 0, 0, 24_000, 0, 2_500, 0
+    )
+    telemetry = decode_telemetry(Packet(MSG_TELEMETRY, 10, payload))
+
+    assert telemetry.armed is True
+    assert telemetry.state.value == "ready"
