@@ -22,7 +22,7 @@ Flash/monitor only after the actual power and USB/UART wiring has been checked:
 - task_serial — UART framing, CRC, HELLO/HELLO_ACK, HEARTBEAT, ARM/DISARM/STOP acknowledgements and 20 Hz telemetry.
 - task_sensors — scheduled sensor acquisition placeholder.
 - task_esc — output-inhibit task; physical PWM is not implemented.
-- task_safety — host heartbeat timeout and hardware-interlock guard.
+- task_safety — host heartbeat timeout, throttle command lease, current/temperature thresholds and hardware-interlock guard.
 
 Shared state is protected by a FreeRTOS mutex. The application uses the portable packet codec and payload encoder from firmware/protocol.
 
@@ -34,7 +34,8 @@ Shared state is protected by a FreeRTOS mutex. The application uses the portable
 - The HARDWARE_INTERLOCK_UNCONFIGURED telemetry flag remains active.
 - ARM is parsed and evaluated by fail-closed safety policy; it is rejected while sensors, hardware interlock or ESC driver are unavailable.
 - DISARM and STOP clear the armed state and zero requested/actual throttle. STATUS ACKs report the result.
-- SET_THROTTLE is parsed and acknowledged as NOT_ARMED or OUTPUT_DISABLED; it never changes the throttle request in this build.
+- SET_THROTTLE is parsed and passed through ARM/safety/command-ID/lease admission policy. It is rejected as NOT_ARMED, SAFETY_INHIBIT or OUTPUT_DISABLED in this build and never changes the throttle request.
+- A future accepted nonzero throttle command has a 50–250 ms lease. task_safety and the ESC feedback guard independently enforce its deadline; expiry disarms, zeros throttle and latches THROTTLE_LEASE_EXPIRED (telemetry bit 7).
 - TARE, CALIBRATE and test commands are rejected.
 - No command enables the power stage; software STOP does not switch off physical power.
 
