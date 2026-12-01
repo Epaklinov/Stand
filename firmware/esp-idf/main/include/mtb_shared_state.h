@@ -20,6 +20,11 @@ typedef struct {
     bool esc_output_active;
     bool armed;
     uint32_t last_arm_nonce;
+    bool throttle_lease_active;
+    bool throttle_lease_expired;
+    uint16_t last_throttle_command_id;
+    bool throttle_command_id_valid;
+    uint64_t throttle_lease_deadline_ms;
     uint16_t requested_throttle_permille;
     uint16_t actual_throttle_permille;
     uint64_t last_host_heartbeat_ms;
@@ -53,6 +58,16 @@ void mtb_shared_state_on_hello(mtb_shared_state_t *state, uint64_t now_ms);
 void mtb_shared_state_on_heartbeat(mtb_shared_state_t *state, uint64_t now_ms);
 void mtb_shared_state_request_stop(mtb_shared_state_t *state);
 void mtb_shared_state_disarm(mtb_shared_state_t *state);
+void mtb_shared_state_on_throttle_lease_timeout(mtb_shared_state_t *state);
+uint8_t mtb_shared_state_apply_throttle_command(
+    mtb_shared_state_t *state,
+    const mtb_throttle_command_t *command,
+    uint64_t now_ms,
+    uint32_t heartbeat_timeout_ms,
+    uint32_t overcurrent_trip_ma,
+    int16_t overtemperature_trip_centi_c,
+    bool esc_driver_ready
+);
 uint8_t mtb_shared_state_try_arm(
     mtb_shared_state_t *state,
     uint32_t nonce,
