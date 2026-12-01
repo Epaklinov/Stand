@@ -13,6 +13,8 @@
 typedef struct {
     bool host_connected;
     bool sensor_fault;
+    bool sensor_feedback_valid;
+    uint64_t last_sensor_sample_ms;
     bool hardware_estop_active;
     bool hardware_interlock_configured;
     bool communication_fault;
@@ -85,6 +87,7 @@ void mtb_shared_state_latch_safety_fault(mtb_shared_state_t *state);
 void mtb_shared_state_inhibit_output(mtb_shared_state_t *state);
 void mtb_shared_state_publish_sensors(
     mtb_shared_state_t *state,
+    uint64_t now_ms,
     const mtb_sensor_sample_t *sample
 );
 void mtb_shared_state_set_esc_feedback(
