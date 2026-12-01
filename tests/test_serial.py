@@ -204,3 +204,19 @@ def test_serial_bridge_open_clears_previous_session_buffers(
         assert bridge.connected is False
 
     asyncio.run(scenario())
+
+
+def test_serial_rx_sequence_resets_when_mcu_uptime_restarts() -> None:
+    device = SerialBench("COM_TEST")
+    device._last_rx_sequence = 400
+    device._last_uptime_ms = 25_000
+
+    payload = TELEMETRY_STRUCT.pack(10, 0, 0, 0, 0, 0, 24_000, 0, 2_500, 0)
+    rebooted_packet = Packet(MSG_TELEMETRY, 1, payload)
+    assert device._accept_packet_sequence(rebooted_packet) is True
+    assert device._last_rx_sequence == 1
+    assert device._last_uptime_ms is None  # set after decoded telemetry
+
+    device._last_uptime_ms = 10
+    duplicate = Packet(MSG_TELEMETRY, 1, payload)
+    assert device._accept_packet_sequence(duplicate) is False
