@@ -1,3 +1,5 @@
+import time
+
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -38,3 +40,39 @@ def test_manual_session_logs_and_stops() -> None:
         newest = files[0]["name"]
         assert client.get(f"/files/{newest}").status_code == 200
         assert client.get(f"/files/{newest}/xlsx").status_code == 200
+
+
+def test_linear_and_step_profiles_complete() -> None:
+    with TestClient(app) as client:
+        assert client.post("/connect").status_code == 200
+        linear = client.post(
+            "/test/start",
+            json={"mode": "linear", "duration_seconds": 0.1, "target_throttle_percent": 20},
+        )
+        assert linear.status_code == 200
+        deadline = time.monotonic() + 4
+        while time.monotonic() < deadline:
+            status = client.get("/status").json()
+            if status["active_test_id"] is None:
+                break
+            time.sleep(0.05)
+        assert status["state"] == "completed"
+
+        step = client.post(
+            "/test/start",
+            json={
+                "mode": "step",
+                "steps": [
+                    {"throttle_percent": 10, "hold_seconds": 0.1},
+                    {"throttle_percent": 20, "hold_seconds": 0.1},
+                ],
+            },
+        )
+        assert step.status_code == 200
+        deadline = time.monotonic() + 4
+        while time.monotonic() < deadline:
+            status = client.get("/status").json()
+            if status["active_test_id"] is None:
+                break
+            time.sleep(0.05)
+        assert status["state"] == "completed"
