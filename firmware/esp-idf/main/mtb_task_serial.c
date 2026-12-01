@@ -185,6 +185,9 @@ static void send_telemetry(mtb_serial_context_t *context) {
     if (!snapshot.hardware_interlock_configured) {
         flags |= MTB_STATUS_HARDWARE_INTERLOCK_UNCONFIGURED;
     }
+    if (snapshot.safety_latched) {
+        flags |= MTB_STATUS_SAFETY_LATCHED;
+    }
 
     telemetry.uptime_ms = (uint32_t)now_ms();
     telemetry.status_flags = flags;
