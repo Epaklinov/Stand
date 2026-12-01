@@ -167,6 +167,7 @@ class BenchRuntime:
             was_faulted = self.state == BenchState.ERROR
             try:
                 await self.device.stop()
+                was_faulted = was_faulted or self.device.state == BenchState.ERROR
             except Exception as exc:  # noqa: BLE001 - do not report a successful stop
                 stop_error = stop_error or f"Контроллер не подтвердил STOP: {exc}"
 
