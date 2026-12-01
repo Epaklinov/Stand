@@ -34,7 +34,8 @@ mtb_safety_decision_t mtb_safety_evaluate(
         || decision.overtemperature_trip;
 
     decision.inhibit_output =
-        !input->hardware_interlock_configured
+        !input->host_connected
+        || !input->hardware_interlock_configured
         || input->sensor_fault
         || input->hardware_estop_active
         || input->communication_fault
