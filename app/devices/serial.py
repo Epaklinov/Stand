@@ -132,6 +132,7 @@ def decode_telemetry(packet: Packet) -> Telemetry:
         safety_message="; ".join(messages) or None,
         device_mode="serial",
         control_enabled=False,
+        measurements_valid=not sensor_fault,
     )
 
 
