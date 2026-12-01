@@ -74,3 +74,18 @@ def test_status_ack_codec_round_trip_and_length_validation() -> None:
         decode_status_ack(b"short")
     with pytest.raises(ProtocolError, match="accepted_permille"):
         decode_status_ack(STATUS_ACK_STRUCT.pack(1, 0, 0, 1001))
+
+
+from app.protocol import ARM_STRUCT, encode_arm_request
+
+
+def test_arm_nonce_codec_matches_little_endian_wire_format() -> None:
+    payload = encode_arm_request(0x12345678)
+    assert payload == b"\x78\x56\x34\x12"
+    assert ARM_STRUCT.unpack(payload) == (0x12345678,)
+
+
+@pytest.mark.parametrize("nonce", [0, -1, 0x1_0000_0000])
+def test_arm_nonce_rejects_invalid_values(nonce: int) -> None:
+    with pytest.raises(ProtocolError, match="ARM nonce"):
+        encode_arm_request(nonce)
