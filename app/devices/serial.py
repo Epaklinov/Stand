@@ -309,6 +309,8 @@ class SerialBench:
                     raise RuntimeError(
                         f"Контроллер отклонил STOP: result_code={ack[1]}"
                     )
+                if ack[2] & FLAG_ARMED or ack[3] != 0:
+                    raise RuntimeError("Контроллер не подтвердил DISARM/нулевую уставку после STOP")
             self._heartbeat_task = asyncio.create_task(
                 self._heartbeat_loop(), name="serial-host-heartbeat"
             )
@@ -360,6 +362,9 @@ class SerialBench:
         if ack[1] != COMMAND_RESULT_OK:
             self.state = BenchState.ERROR
             raise RuntimeError(f"Контроллер отклонил STOP: result_code={ack[1]}")
+        if ack[2] & FLAG_ARMED or ack[3] != 0:
+            self.state = BenchState.ERROR
+            raise RuntimeError("Контроллер не подтвердил DISARM/нулевую уставку после STOP")
         if self.state != BenchState.ERROR:
             self.state = BenchState.READY
 
