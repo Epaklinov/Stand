@@ -108,17 +108,30 @@ class BenchRuntime:
         return self.status()
 
     async def disconnect(self) -> dict:
-        await self.abort_test(reason=None, aborted=True)
+        stop_error: str | None = None
+        try:
+            await self.abort_test(reason=None, aborted=True)
+        except Exception as exc:  # noqa: BLE001 - always close the transport below
+            stop_error = f"Не удалось подтвердить остановку перед отключением: {exc}"
+
         async with self._lock:
             try:
                 await self.device.stop()
+            except Exception as exc:  # noqa: BLE001 - preserve error but close transport
+                stop_error = stop_error or f"Не удалось подтвердить STOP: {exc}"
             finally:
                 await self.device.close()
-            self.state = BenchState.DISCONNECTED
+
+            self.state = BenchState.ERROR if stop_error else BenchState.DISCONNECTED
+            if stop_error:
+                self.last_error = stop_error
             self.latest = self.latest.model_copy(update={
                 "connected": False,
-                "state": BenchState.DISCONNECTED,
+                "state": self.state,
                 "measurements_valid": False,
+                "armed": False,
+                "commanded_throttle": 0.0,
+                "actual_throttle": 0.0,
             })
         return self.status()
 
