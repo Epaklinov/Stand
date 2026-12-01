@@ -13,3 +13,9 @@
   border-color: #cbd4df;
   background: #edf1f5;
 }
+
+.mode-tag.simulated {
+  color: #155e9a;
+  border-color: #9dc5e9;
+  background: #e4f1fc;
+}
