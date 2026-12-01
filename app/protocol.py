@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 import struct
+from dataclasses import dataclass
 
 MAGIC = b"\xAA\x55"
 PROTOCOL_VERSION = 1
@@ -47,7 +47,11 @@ class Packet:
     version: int = PROTOCOL_VERSION
 
 
-def encode_throttle_command(command_id: int, throttle_permille: int, lease_ms: int = THROTTLE_LEASE_MS) -> bytes:
+def encode_throttle_command(
+    command_id: int,
+    throttle_permille: int,
+    lease_ms: int = THROTTLE_LEASE_MS,
+) -> bytes:
     """Encode the draft SET_THROTTLE payload (not the outer packet frame)."""
     if not 0 <= command_id <= 0xFFFF:
         raise ProtocolError("command_id вне диапазона uint16")
@@ -64,7 +68,9 @@ def decode_status_ack(payload: bytes) -> tuple[int, int, int, int]:
         raise ProtocolError(
             f"Неверная длина STATUS ACK: {len(payload)}, ожидалось {STATUS_ACK_STRUCT.size}"
         )
-    command_id, result_code, status_flags, accepted_permille = STATUS_ACK_STRUCT.unpack(payload)
+    command_id, result_code, status_flags, accepted_permille = STATUS_ACK_STRUCT.unpack(
+        payload
+    )
     if accepted_permille > THROTTLE_MAX_PERMILLE:
         raise ProtocolError("accepted_permille вне диапазона 0..1000")
     return command_id, result_code, status_flags, accepted_permille
