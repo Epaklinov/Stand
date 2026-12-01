@@ -15,6 +15,10 @@ idf_component_register(
         "include"
         "${MTB_PROTOCOL_DIR}"
     REQUIRES
+        esp_common
         esp_driver_uart
+        esp_system
         esp_timer
+        freertos
+        log
 )
