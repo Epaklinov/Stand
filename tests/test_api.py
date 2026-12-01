@@ -18,6 +18,10 @@ def test_health_and_simulator_flow() -> None:
         throttle = client.post("/throttle", json={"value": 35})
         assert throttle.status_code == 200
         assert client.post("/stop").status_code == 200
+        disconnected = client.post("/disconnect")
+        assert disconnected.status_code == 200
+        assert disconnected.json()["connected"] is False
+        assert disconnected.json()["telemetry"]["measurements_valid"] is False
 
 
 def test_rejects_out_of_range_throttle() -> None:
