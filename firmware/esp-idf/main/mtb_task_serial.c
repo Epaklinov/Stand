@@ -132,6 +132,9 @@ static uint8_t snapshot_status_flags(const mtb_shared_snapshot_t *snapshot) {
     if (snapshot->armed) {
         flags |= MTB_STATUS_ARMED;
     }
+    if (snapshot->throttle_lease_expired) {
+        flags |= MTB_STATUS_THROTTLE_LEASE_EXPIRED;
+    }
     return (uint8_t)(flags & 0xFFu);
 }
 
@@ -278,22 +281,36 @@ static void handle_packet(const mtb_packet_t *packet, void *argument) {
             }
 
             /*
-             * Parse and acknowledge the draft command, but never accept a
-             * non-zero setpoint while the physical ESC driver/interlock are
-             * intentionally unconfigured.
+             * The shared-state API enforces ARM, sensor/interlock checks,
+             * monotonic command_id and the throttle lease under one mutex.
+             * The current build has no ESC/sensor/E-Stop backends, so a valid
+             * command is still rejected as NOT_ARMED or OUTPUT_DISABLED.
              */
-            mtb_shared_state_snapshot(context->shared, &snapshot);
-            send_status_ack(
-                context,
-                command.command_id,
-                snapshot.armed
-                    ? MTB_COMMAND_RESULT_OUTPUT_DISABLED
-                    : MTB_COMMAND_RESULT_NOT_ARMED,
-                snapshot_status_flags(&snapshot),
-                0u
-            );
-            ESP_LOGW(TAG, "SET_THROTTLE command %u rejected: driver/interlock not enabled",
-                     (unsigned)command.command_id);
+            {
+                const uint8_t result = mtb_shared_state_apply_throttle_command(
+                    context->shared,
+                    &command,
+                    now_ms(),
+                    CONFIG_MTB_HOST_HEARTBEAT_TIMEOUT_MS,
+                    MTB_OVERCURRENT_TRIP_MA,
+                    MTB_OVERTEMPERATURE_TRIP_CENTI_C,
+                    MTB_ESC_OUTPUT_IMPLEMENTED
+                        && MTB_SENSOR_BACKEND_IMPLEMENTED
+                        && MTB_HARDWARE_ESTOP_IMPLEMENTED
+                );
+                mtb_shared_state_snapshot(context->shared, &snapshot);
+                send_status_ack(
+                    context,
+                    command.command_id,
+                    result,
+                    snapshot_status_flags(&snapshot),
+                    snapshot.requested_throttle_permille
+                );
+                if (result != MTB_COMMAND_RESULT_OK) {
+                    ESP_LOGW(TAG, "SET_THROTTLE command %u rejected: result=%u",
+                             (unsigned)command.command_id, (unsigned)result);
+                }
+            }
             break;
         }
 
@@ -336,6 +353,9 @@ static void send_telemetry(mtb_serial_context_t *context) {
     }
     if (snapshot.armed) {
         flags |= MTB_STATUS_ARMED;
+    }
+    if (snapshot.throttle_lease_expired) {
+        flags |= MTB_STATUS_THROTTLE_LEASE_EXPIRED;
     }
 
     telemetry.uptime_ms = (uint32_t)now_ms();
