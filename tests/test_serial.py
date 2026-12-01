@@ -132,3 +132,17 @@ def test_serial_bench_handshake_and_read_only_mode(monkeypatch: pytest.MonkeyPat
         assert device.connected is False
 
     asyncio.run(scenario)
+
+
+
+def test_sensor_fault_flag_is_reported_as_error() -> None:
+    from app.devices.serial import FLAG_SENSOR_FAULT
+
+    payload = TELEMETRY_STRUCT.pack(
+        1, FLAG_SENSOR_FAULT, 0, 0, 0, 0, 24_000, 0, 2_500, 0
+    )
+    telemetry = decode_telemetry(Packet(MSG_TELEMETRY, 2, payload))
+
+    assert telemetry.state.value == "error"
+    assert telemetry.emergency_stop is False
+    assert "ошибке датчика" in (telemetry.safety_message or "")
