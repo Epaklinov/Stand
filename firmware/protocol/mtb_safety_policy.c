@@ -1,0 +1,42 @@
+#include "mtb_safety_policy.h"
+
+mtb_safety_decision_t mtb_safety_evaluate(
+    const mtb_safety_input_t *input,
+    uint64_t now_ms,
+    uint32_t heartbeat_timeout_ms,
+    uint32_t overcurrent_trip_ma,
+    int16_t overtemperature_trip_centi_c
+) {
+    mtb_safety_decision_t decision = {0};
+
+    if (input == NULL) {
+        decision.latch_safety_fault = true;
+        decision.inhibit_output = true;
+        return decision;
+    }
+
+    decision.host_heartbeat_timeout =
+        input->host_connected
+        && now_ms >= input->last_host_heartbeat_ms
+        && (now_ms - input->last_host_heartbeat_ms) > heartbeat_timeout_ms;
+
+    decision.overcurrent_trip = input->current_ma > overcurrent_trip_ma;
+    decision.overtemperature_trip =
+        input->temperature_centi_c > overtemperature_trip_centi_c;
+
+    decision.latch_safety_fault =
+        input->safety_latched
+        || input->hardware_estop_active
+        || decision.host_heartbeat_timeout
+        || decision.overcurrent_trip
+        || decision.overtemperature_trip;
+
+    decision.inhibit_output =
+        !input->hardware_interlock_configured
+        || input->sensor_fault
+        || input->hardware_estop_active
+        || input->communication_fault
+        || decision.latch_safety_fault;
+
+    return decision;
+}
