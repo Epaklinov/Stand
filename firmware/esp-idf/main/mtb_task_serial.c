@@ -83,6 +83,28 @@ static void send_error(mtb_serial_context_t *context, const char *message) {
     send_packet(context, MTB_MSG_ERROR, (const uint8_t *)message, length);
 }
 
+static void send_status_ack(
+    mtb_serial_context_t *context,
+    uint16_t command_id,
+    uint8_t result_code,
+    uint8_t status_flags,
+    uint16_t accepted_permille
+) {
+    mtb_status_ack_t ack = {
+        .command_id = command_id,
+        .result_code = result_code,
+        .status_flags = status_flags,
+        .accepted_permille = accepted_permille,
+    };
+    uint8_t payload[MTB_STATUS_ACK_PAYLOAD_SIZE] = {0};
+
+    if (!mtb_encode_status_ack_payload(&ack, payload, sizeof(payload))) {
+        ESP_LOGE(TAG, "Failed to encode STATUS ACK");
+        return;
+    }
+    send_packet(context, MTB_MSG_STATUS, payload, sizeof(payload));
+}
+
 static void send_hello_ack(mtb_serial_context_t *context) {
     uint8_t payload[MTB_HELLO_ACK_PAYLOAD_SIZE] = {0};
     const uint16_t capabilities = MTB_CAP_TELEMETRY | MTB_CAP_STOP;
@@ -150,6 +172,33 @@ static void handle_packet(const mtb_packet_t *packet, void *argument) {
             mtb_shared_state_request_stop(context->shared);
             ESP_LOGW(TAG, "STOP received; requested throttle set to zero");
             break;
+
+        case MTB_MSG_SET_THROTTLE: {
+            mtb_throttle_command_t command;
+            if (!mtb_decode_throttle_command(
+                    packet->payload, packet->length, &command
+                )) {
+                send_error(context, "Invalid SET_THROTTLE payload");
+                return;
+            }
+
+            /*
+             * Parse and acknowledge the draft command, but never accept a
+             * non-zero setpoint while the physical ESC driver/interlock are
+             * intentionally unconfigured.
+             */
+            send_status_ack(
+                context,
+                command.command_id,
+                MTB_COMMAND_RESULT_OUTPUT_DISABLED,
+                (uint8_t)(MTB_STATUS_HARDWARE_INTERLOCK_UNCONFIGURED
+                    | MTB_STATUS_SAFETY_LATCHED),
+                0u
+            );
+            ESP_LOGW(TAG, "SET_THROTTLE command %u rejected: ESC output disabled",
+                     (unsigned)command.command_id);
+            break;
+        }
 
         default:
             /*
