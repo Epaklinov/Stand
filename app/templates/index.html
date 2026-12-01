@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Motor Test Bench</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div><div class="eyebrow">ENGINEERING CONTROL SYSTEM</div><h1>Motor Test Bench</h1></div>
+    <div class="connection"><span id="connectionDot" class="dot"></span><span id="connectionText">Не подключён</span><span class="mode-tag">SIMULATOR</span></div>
+  </header>
+  <main class="layout">
+    <section class="main-column">
+      <div class="panel hero-panel">
+        <div class="panel-heading"><div><div class="eyebrow">LIVE TELEMETRY</div><h2>Показания стенда</h2></div><div class="state-pill" id="statePill">DISCONNECTED</div></div>
+        <div class="metrics-grid">
+          <article class="metric"><span>Тяга</span><strong id="thrust">—</strong><small>г</small></article>
+          <article class="metric"><span>Обороты</span><strong id="rpm">—</strong><small>об/мин</small></article>
+          <article class="metric"><span>Ток</span><strong id="current">—</strong><small>А</small></article>
+          <article class="metric"><span>Напряжение</span><strong id="voltage">—</strong><small>В</small></article>
+          <article class="metric"><span>Мощность</span><strong id="power">—</strong><small>Вт</small></article>
+          <article class="metric"><span>Температура</span><strong id="temperature">—</strong><small>°C</small></article>
+          <article class="metric"><span>Тяга / мощность</span><strong id="efficiency">—</strong><small>г/Вт</small></article>
+          <article class="metric"><span>Фактический газ</span><strong id="actualThrottle">—</strong><small>%</small></article>
+        </div>
+      </div>
+      <div class="panel chart-panel">
+        <div class="panel-heading"><div><div class="eyebrow">SESSION STREAM</div><h2>Графики в реальном времени</h2></div><span class="subtle">20 Гц · WebSocket</span></div>
+        <div class="chart-wrap"><canvas id="telemetryChart"></canvas></div>
+      </div>
+      <div class="panel files-panel">
+        <div class="panel-heading"><div><div class="eyebrow">MEASUREMENTS</div><h2>Файлы испытаний</h2></div><button class="button button-quiet" id="refreshFiles">Обновить</button></div>
+        <div id="filesList" class="files-list"><div class="empty">Пока нет сохранённых испытаний</div></div>
+      </div>
+    </section>
+    <aside class="side-column">
+      <div class="panel control-panel">
+        <div class="eyebrow">OPERATOR CONSOLE</div><h2>Управление</h2>
+        <button id="connectBtn" class="button button-primary full">Подключить симулятор</button>
+        <div class="control-block">
+          <div class="label-row"><label for="throttleSlider">Газ</label><strong id="throttleValue">0%</strong></div>
+          <input id="throttleSlider" type="range" min="0" max="100" value="0" step="1" disabled>
+          <button id="applyThrottle" class="button button-secondary full" disabled>Применить газ</button>
+        </div>
+        <button id="stopBtn" class="button button-danger full" disabled>STOP</button>
+        <div class="separator"></div>
+        <div class="eyebrow">TEST ENGINE</div>
+        <label for="testMode">Режим испытания</label>
+        <select id="testMode" disabled>
+          <option value="linear">Linear — плавный набор</option>
+          <option value="step">Step — ступенчатый профиль</option>
+          <option value="manual">Manual — ручной</option>
+        </select>
+        <div id="linearFields" class="form-grid">
+          <div><label for="duration">Время набора, с</label><input id="duration" type="number" min="1" max="300" value="10"></div>
+          <div><label for="targetThrottle">Целевой газ, %</label><input id="targetThrottle" type="number" min="0" max="100" value="60"></div>
+        </div>
+        <div id="stepFields" class="hidden">
+          <label for="stepProfile">Ступени (газ %, выдержка с)</label>
+          <textarea id="stepProfile" rows="4">20,3
+40,3
+60,3</textarea><div class="hint">Одна ступень на строку. Например: 40, 5</div>
+        </div>
+        <button id="startTest" class="button button-primary full" disabled>Запустить испытание</button>
+        <div class="separator"></div>
+        <div class="eyebrow">SENSOR SETUP</div>
+        <div class="button-row"><button id="tareBtn" class="button button-secondary" disabled>Тарировать</button><button id="calibrateBtn" class="button button-secondary" disabled>Калибровка</button></div>
+        <div class="safety-note"><strong>Режим симуляции.</strong> Данные синтетические и не характеризуют реальный двигатель. Подключение физического ESC в этой версии не поддерживается.</div>
+      </div>
+      <div class="panel events-panel"><div class="eyebrow">SYSTEM EVENTS</div><h2>Состояние системы</h2><div id="eventLog" class="event-log"><div class="event">Ожидание подключения</div></div></div>
+    </aside>
+  </main>
+  <script src="/static/app.js"></script>
+</body>
+</html>

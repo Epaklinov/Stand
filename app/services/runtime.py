@@ -1,0 +1,267 @@
+from __future__ import annotations
+
+import asyncio
+import csv
+import io
+import time
+import uuid
+from pathlib import Path
+
+from app.config import LOG_DIR, TELEMETRY_PERIOD_S
+from app.devices.simulator import SimulatedBench
+from app.models import BenchState, Telemetry, TestMode, TestStartRequest
+from app.services.safety import SafetyMonitor
+from app.services.storage import CsvSessionLogger
+
+
+class BenchRuntime:
+    def __init__(self, log_dir: Path = LOG_DIR) -> None:
+        self.device = SimulatedBench()
+        self.logger = CsvSessionLogger(log_dir)
+        self.safety = SafetyMonitor()
+        self.state = BenchState.DISCONNECTED
+        self.latest = Telemetry()
+        self.active_test_id: str | None = None
+        self.last_error: str | None = None
+        self.last_control_at = time.monotonic()
+        self.test_started_at: float | None = None
+        self.test_task: asyncio.Task | None = None
+        self.telemetry_task: asyncio.Task | None = None
+        self.subscribers: set[asyncio.Queue[dict]] = set()
+        self._lock = asyncio.Lock()
+        self._closed = False
+
+    async def start(self) -> None:
+        self.telemetry_task = asyncio.create_task(self._telemetry_loop(), name="telemetry-loop")
+
+    async def close(self) -> None:
+        self._closed = True
+        if self.test_task and not self.test_task.done():
+            self.test_task.cancel()
+            try:
+                await self.test_task
+            except asyncio.CancelledError:
+                pass
+        try:
+            await self.device.stop()
+            await self.device.close()
+        finally:
+            self.logger.close()
+        if self.telemetry_task:
+            self.telemetry_task.cancel()
+            try:
+                await self.telemetry_task
+            except asyncio.CancelledError:
+                pass
+
+    async def connect(self) -> dict:
+        async with self._lock:
+            await self.device.connect()
+            self.state = BenchState.READY
+            self.last_error = None
+            self.last_control_at = time.monotonic()
+        return self.status()
+
+    async def set_throttle(self, value: float) -> dict:
+        async with self._lock:
+            if self.state in (BenchState.DISCONNECTED, BenchState.ERROR):
+                raise RuntimeError("Стенд не готов к управлению")
+            await self.device.set_throttle(value)
+            self.last_control_at = time.monotonic()
+            if self.active_test_id:
+                self.state = BenchState.RUNNING
+                self.device.state = BenchState.RUNNING
+        return self.status()
+
+    async def stop(self) -> dict:
+        await self.abort_test(reason=None, aborted=True)
+        async with self._lock:
+            was_faulted = self.state == BenchState.ERROR
+            await self.device.stop()
+            if was_faulted:
+                self.state = BenchState.ERROR
+                self.device.state = BenchState.ERROR
+            elif self.device.connected:
+                self.state = BenchState.READY
+                self.device.state = BenchState.READY
+            else:
+                self.state = BenchState.DISCONNECTED
+        return self.status()
+
+    async def tare(self) -> dict:
+        if not self.device.connected:
+            raise RuntimeError("Сначала подключите контроллер")
+        await self.device.tare()
+        self.last_control_at = time.monotonic()
+        return self.status()
+
+    async def calibrate(self, known_grams: float) -> dict:
+        if not self.device.connected:
+            raise RuntimeError("Сначала подключите контроллер")
+        await self.device.calibrate(known_grams)
+        self.last_control_at = time.monotonic()
+        return self.status()
+
+    async def start_test(self, request: TestStartRequest) -> dict:
+        if not self.device.connected:
+            raise RuntimeError("Сначала подключите контроллер")
+        if self.active_test_id:
+            raise RuntimeError("Испытание уже выполняется")
+        test_id = uuid.uuid4().hex[:12]
+        self.active_test_id = test_id
+        self.test_started_at = time.monotonic()
+        self.last_control_at = time.monotonic()
+        self.logger.start(prefix=test_id)
+        self.state = BenchState.RUNNING
+        self.device.state = BenchState.RUNNING
+        if request.mode == TestMode.MANUAL:
+            await self.device.set_throttle(0.0)
+        else:
+            self.test_task = asyncio.create_task(self._run_profile(request), name=f"test-{test_id}")
+        return self.status()
+
+    async def abort_test(self, reason: str | None = None, aborted: bool = True) -> None:
+        task = self.test_task
+        self.test_task = None
+        if task and task is not asyncio.current_task() and not task.done():
+            task.cancel()
+            try:
+                await task
+            except asyncio.CancelledError:
+                pass
+        if self.active_test_id:
+            try:
+                await self.device.stop()
+            finally:
+                self.state = BenchState.ABORTED if aborted else BenchState.COMPLETED
+                self.device.state = self.state
+                self.active_test_id = None
+                self.logger.close()
+        if reason and aborted:
+            self.last_error = reason
+
+    async def _run_profile(self, request: TestStartRequest) -> None:
+        try:
+            if request.mode == TestMode.LINEAR:
+                start = time.monotonic()
+                duration = request.duration_seconds
+                while True:
+                    elapsed = time.monotonic() - start
+                    fraction = min(1.0, elapsed / duration)
+                    await self.device.set_throttle(request.target_throttle_percent * fraction)
+                    self.last_control_at = time.monotonic()
+                    if fraction >= 1.0:
+                        break
+                    await asyncio.sleep(0.05)
+            elif request.mode == TestMode.STEP:
+                for step in request.steps:
+                    await self.device.set_throttle(step.throttle_percent)
+                    until = time.monotonic() + step.hold_seconds
+                    while time.monotonic() < until:
+                        self.last_control_at = time.monotonic()
+                        await asyncio.sleep(0.25)
+            await self._finish_test()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            self.last_error = str(exc)
+            await self.abort_test(reason=f"Ошибка сценария: {exc}", aborted=True)
+
+    async def _finish_test(self) -> None:
+        await self.device.stop()
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline and self.latest.actual_throttle > 0.2:
+            self.last_control_at = time.monotonic()
+            await asyncio.sleep(0.05)
+        self.logger.close()
+        self.active_test_id = None
+        self.state = BenchState.COMPLETED
+        self.device.state = BenchState.COMPLETED
+        self.test_task = None
+
+    async def _telemetry_loop(self) -> None:
+        while not self._closed:
+            started = time.monotonic()
+            try:
+                sample = await self.device.read_telemetry()
+                sample.state = self.state
+                sample.connected = self.device.connected
+                elapsed = time.monotonic() - self.test_started_at if self.test_started_at else 0.0
+                command_age = time.monotonic() - self.last_control_at
+                if self.active_test_id:
+                    # Simulator models a healthy control-link heartbeat. A real Serial
+                    # adapter must update this only after receiving valid device heartbeats.
+                    self.last_control_at = time.monotonic()
+                    command_age = 0.0
+                    reason = self.safety.inspect(sample, elapsed, command_age)
+                    if reason:
+                        self.device.set_emergency_stop(reason)
+                        self.state = BenchState.ERROR
+                        self.last_error = reason
+                        await self.abort_test(reason=reason, aborted=True)
+                        self.state = BenchState.ERROR
+                        self.device.state = BenchState.ERROR
+                        sample = await self.device.read_telemetry()
+                        sample.state = self.state
+                self.latest = sample
+                if self.logger.active and self.active_test_id:
+                    self.logger.write(sample)
+                payload = sample.model_dump(mode="json")
+                stale: list[asyncio.Queue] = []
+                for queue in self.subscribers:
+                    try:
+                        queue.put_nowait(payload)
+                    except asyncio.QueueFull:
+                        stale.append(queue)
+                for queue in stale:
+                    self.subscribers.discard(queue)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                self.last_error = f"Telemetry error: {exc}"
+            elapsed_loop = time.monotonic() - started
+            await asyncio.sleep(max(0.0, TELEMETRY_PERIOD_S - elapsed_loop))
+
+    def status(self) -> dict:
+        telemetry = self.latest.model_copy(update={
+            "connected": self.device.connected,
+            "state": self.state,
+        })
+        return {
+            "device": "simulator",
+            "connected": self.device.connected,
+            "state": self.state.value,
+            "telemetry": telemetry.model_dump(mode="json"),
+            "active_test_id": self.active_test_id,
+            "last_error": self.last_error,
+            "simulator_only": True,
+        }
+
+    def subscribe(self) -> asyncio.Queue[dict]:
+        queue: asyncio.Queue[dict] = asyncio.Queue(maxsize=4)
+        self.subscribers.add(queue)
+        return queue
+
+    def unsubscribe(self, queue: asyncio.Queue[dict]) -> None:
+        self.subscribers.discard(queue)
+
+    def list_files(self) -> list[dict]:
+        return self.logger.list_files()
+
+    def export_xlsx(self, filename: str) -> bytes:
+        from openpyxl import Workbook
+
+        path = self.logger.resolve(filename)
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.title = "Telemetry"
+        with path.open(newline="", encoding="utf-8") as csv_file:
+            for row in csv.reader(csv_file):
+                sheet.append(row)
+        for column in sheet.columns:
+            letter = column[0].column_letter
+            max_len = max((len(str(cell.value or "")) for cell in column), default=10)
+            sheet.column_dimensions[letter].width = min(max_len + 2, 28)
+        output = io.BytesIO()
+        workbook.save(output)
+        return output.getvalue()

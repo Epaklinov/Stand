@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+from datetime import datetime, timezone
+from enum import StrEnum
+from typing import Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+
+class BenchState(StrEnum):
+    DISCONNECTED = "disconnected"
+    CONNECTED = "connected"
+    READY = "ready"
+    RUNNING = "running"
+    STOPPING = "stopping"
+    COMPLETED = "completed"
+    ABORTED = "aborted"
+    ERROR = "error"
+
+
+class TestMode(StrEnum):
+    MANUAL = "manual"
+    LINEAR = "linear"
+    STEP = "step"
+
+
+class StepPoint(BaseModel):
+    throttle_percent: float = Field(ge=0, le=100)
+    hold_seconds: float = Field(gt=0, le=300)
+
+
+class TestStartRequest(BaseModel):
+    mode: TestMode
+    duration_seconds: float = Field(default=10, gt=0, le=300)
+    target_throttle_percent: float = Field(default=50, ge=0, le=100)
+    steps: list[StepPoint] = Field(default_factory=list, max_length=20)
+
+    @model_validator(mode="after")
+    def validate_steps(self) -> "TestStartRequest":
+        if self.mode == TestMode.STEP and not self.steps:
+            raise ValueError("Для Step-сценария необходимо задать хотя бы одну ступень")
+        return self
+
+
+class ThrottleRequest(BaseModel):
+    value: float = Field(ge=0, le=100)
+
+
+class CalibrationRequest(BaseModel):
+    # Симуляционная калибровка: эталонная нагрузка в граммах.
+    known_grams: float = Field(gt=0, le=20_000)
+
+
+class Telemetry(BaseModel):
+    timestamp: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    connected: bool = False
+    state: BenchState = BenchState.DISCONNECTED
+    commanded_throttle: float = 0.0
+    actual_throttle: float = 0.0
+    thrust_g: float = 0.0
+    rpm: float = 0.0
+    voltage_v: float = 24.0
+    current_a: float = 0.0
+    power_w: float = 0.0
+    temperature_c: float = 22.0
+    efficiency_g_w: float = 0.0
+    hx711_raw: int = 0
+    emergency_stop: bool = False
+    safety_message: str | None = None
+
+
+class StatusResponse(BaseModel):
+    device: Literal["simulator", "serial"] = "simulator"
+    connected: bool
+    state: BenchState
+    telemetry: Telemetry
+    active_test_id: str | None = None
+    last_error: str | None = None
