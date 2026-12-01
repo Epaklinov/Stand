@@ -232,7 +232,8 @@ void mtb_shared_state_set_esc_feedback(
             && state->value.hardware_interlock_configured
             && !state->value.hardware_estop_active
             && !state->value.communication_fault
-            && !state->value.safety_latched;
+            && !state->value.safety_latched
+            && state->value.requested_throttle_permille > 0u;
         state->value.actual_throttle_permille =
             output_permitted ? actual_throttle_permille : 0u;
         state->value.esc_output_active = output_permitted && output_active;
