@@ -226,3 +226,16 @@ def test_serial_rx_sequence_resets_when_mcu_uptime_restarts() -> None:
     device._last_uptime_ms = 10
     duplicate = Packet(MSG_TELEMETRY, 1, payload)
     assert device._accept_packet_sequence(duplicate) is False
+
+
+
+def test_unconfigured_hardware_interlock_is_reported_as_error() -> None:
+    from app.devices.serial import FLAG_HARDWARE_INTERLOCK_UNCONFIGURED
+
+    payload = TELEMETRY_STRUCT.pack(
+        10, FLAG_HARDWARE_INTERLOCK_UNCONFIGURED, 0, 0, 0, 0, 0, 0, 0, 0
+    )
+    telemetry = decode_telemetry(Packet(MSG_TELEMETRY, 8, payload))
+
+    assert telemetry.state.value == "error"
+    assert "Аппаратная блокировка не настроена" in (telemetry.safety_message or "")
