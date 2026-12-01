@@ -1,9 +1,9 @@
 import pytest
 
 from app.protocol import (
+    ARM_STRUCT,
     STATUS_ACK_STRUCT,
     THROTTLE_COMMAND_STRUCT,
-    ARM_STRUCT,
     Packet,
     PacketParser,
     ProtocolError,
