@@ -127,10 +127,12 @@ uint8_t mtb_shared_state_apply_throttle_command(
     input.current_ma = state->value.current_ma;
     input.temperature_centi_c = state->value.temperature_centi_c;
 
-    const bool esc_feedback_fresh =
-        state->value.esc_feedback_valid
-        && now_ms >= state->value.last_esc_feedback_ms
-        && (now_ms - state->value.last_esc_feedback_ms) <= 100u;
+    const bool esc_feedback_fresh = mtb_safety_esc_feedback_is_fresh(
+        state->value.esc_feedback_valid,
+        now_ms,
+        state->value.last_esc_feedback_ms,
+        MTB_ESC_FEEDBACK_MAX_AGE_MS
+    );
 
     safety = mtb_safety_evaluate(
         &input,
