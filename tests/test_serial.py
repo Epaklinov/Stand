@@ -255,9 +255,7 @@ def test_latched_software_safety_fault_is_reported_as_error() -> None:
 
 
 
-def test_serial_heartbeat_failure_closes_uart_transport(monkeypatch: pytest.MonkeyPatch) -> None:
-    import app.devices.serial as serial_module
-
+def test_serial_heartbeat_failure_closes_uart_transport() -> None:
     class BrokenBridge:
         def __init__(self) -> None:
             self.connected = True
