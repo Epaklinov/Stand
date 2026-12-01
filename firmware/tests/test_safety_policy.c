@@ -46,6 +46,17 @@ static mtb_safety_decision_t evaluate(const mtb_safety_input_t *input, uint64_t 
     );
 }
 
+static void test_esc_feedback_freshness_boundary(void) {
+    assert(!mtb_safety_esc_feedback_is_fresh(false, 1000u, 1000u,
+                                             MTB_ESC_FEEDBACK_MAX_AGE_MS));
+    assert(!mtb_safety_esc_feedback_is_fresh(true, 999u, 1000u,
+                                             MTB_ESC_FEEDBACK_MAX_AGE_MS));
+    assert(mtb_safety_esc_feedback_is_fresh(true, 1100u, 1000u,
+                                            MTB_ESC_FEEDBACK_MAX_AGE_MS));
+    assert(!mtb_safety_esc_feedback_is_fresh(true, 1101u, 1000u,
+                                              MTB_ESC_FEEDBACK_MAX_AGE_MS));
+}
+
 static void test_heartbeat_timeout_boundary(void) {
     mtb_safety_input_t input = safe_input();
     mtb_safety_decision_t decision = evaluate(&input, 11500u);
@@ -345,6 +356,7 @@ static void test_null_input_fails_closed(void) {
 }
 
 int main(void) {
+    test_esc_feedback_freshness_boundary();
     test_heartbeat_timeout_boundary();
     test_throttle_lease_timeout_boundary();
     test_inactive_throttle_lease_does_not_expire();
