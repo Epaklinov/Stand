@@ -48,7 +48,9 @@ CRC-8/ATM: polynomial `0x07`, init `0x00`, xorout `0x00`, без отражен�
 - `SET_THROTTLE` payload: `command_id:u16, throttle_permille:u16, lease_ms:u16` — little-endian, ровно 6 байт.
 - `throttle_permille`: 0..1000 (0..100%).
 - `lease_ms`: 50..250 мс. Уставка действует только в пределах lease; при отсутствии обновления ESP32 обязана сбросить output в 0 и защёлкнуть fault.
-- ПК должен обновлять команду циклически с периодом не более 50 мс, с монотонно растущим command_id.
+- ПК должен обновлять команду циклически с периодом не более 50 мс, с монотонно растущим `command_id`. Приёмник принимает только forward delta по модулю 65536; duplicate и старые ID отклоняются как REPLAY.
+- Lease начинает действовать при принятии ненулевой уставки. При `now_ms >= lease_deadline_ms` ESP32 снимает ARMED, обнуляет requested/actual throttle, отключает output и защёлкивает safety fault. Нулевая уставка не требует активного throttle lease.
+- Lease deadline проверяется и в `task_safety`, и непосредственно в ESC feedback guard, поэтому задержка safety task не продлевает разрешение на output.
 - Firmware safety policy всегда запрещает output при host_connected=false, даже до истечения heartbeat timeout.
 - `STATUS` ACK payload: `command_id:u16, result_code:u8, status_flags:u8, accepted_permille:u16` — ровно 6 байт.
 - Для `SET_THROTTLE` ACK повторяет `command_id` из payload. Для `ARM`, `DISARM` и `STOP` ACK использует outer frame sequence как command_id.
@@ -99,7 +101,8 @@ PC не разблокирует управление приводом толь�
 - bit 3 — истёк watchdog heartbeat связи с ПК;
 - bit 4 — аппаратная блокировка/E-Stop ещё не сконфигурирована;
 - bit 5 — защёлкнута программная аварийная защита (например, превышен ток или температура);
-- bit 6 — контроллер находится в состоянии ARMED (это разрешение на управление, не признак активного PWM).
+- bit 6 — контроллер находится в состоянии ARMED (это разрешение на управление, не признак активного PWM);
+- bit 7 — истёк lease последней ненулевой команды газа; ошибка защёлкнута до отдельной процедуры восстановления.
 
 `power_w` вычисляется на ПК как `voltage_v × current_a`; `efficiency_g_w` — отношение измеренной тяги в граммах к электрической мощности в ваттах. Это удельная тяга на мощность, не КПД в строгом физическом смысле.
 
@@ -121,9 +124,10 @@ PC не разблокирует управление приводом толь�
 6. После успешного рукопожатия PC может отправить STOP только при `CAP_STOP`.
 7. Если TELEMETRY отсутствует более 1.5 секунды, соединение помечается как ERROR.
 8. Firmware разбирает ARM, DISARM, STOP и SET_THROTTLE. ARM проходит fail-closed safety policy; DISARM/STOP сбрасывают armed state.
-9. SET_THROTTLE получает ACK NOT_ARMED или OUTPUT_DISABLED и никогда не меняет уставку газа в текущей сборке.
-10. В текущей сборке capabilities ARM/THROTTLE не объявляются: датчики, hardware interlock и ESC driver не реализованы. ARM гарантированно отклоняется. PC SerialBench остаётся read-only и не отправляет эти команды.
-11. Численный предел максимального времени испытания в исходной схеме не указан; firmware TEST_START пока не реализован.
-12. Аппаратный аварийный контур должен отключать привод независимо от ESP32 task scheduling, UART и ПК.
+9. SET_THROTTLE проходит общую policy: проверка ARMED, safety inputs, готовности драйвера, command_id и диапазона lease. В текущей сборке драйвер не готов, поэтому команда отклоняется как NOT_ARMED/SAFETY_INHIBIT/OUTPUT_DISABLED и не меняет уставку.
+10. Если ненулевая уставка когда-либо будет принята в сборке с проверенным драйвером, истечение lease снимает ARMED, обнуляет уставку и включает bit 7 THROTTLE_LEASE_EXPIRED.
+11. В текущей сборке capabilities ARM/THROTTLE не объявляются: датчики, hardware interlock и ESC driver не реализованы. ARM гарантированно отклоняется. PC SerialBench остаётся read-only и не отправляет эти команды.
+12. Численный предел максимального времени испытания в исходной схеме не указан; firmware TEST_START пока не реализован.
+13. Аппаратный аварийный контур должен отключать привод независимо от ESP32 task scheduling, UART и ПК.
 
 Любое изменение формата требует синхронного изменения firmware и PC, обновления документа и golden-тестов на обеих сторонах.
