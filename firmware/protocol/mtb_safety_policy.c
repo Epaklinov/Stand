@@ -62,9 +62,6 @@ mtb_arm_result_t mtb_safety_evaluate_arm(
     if (input == NULL || nonce == 0u) {
         return MTB_ARM_RESULT_INVALID;
     }
-    if (nonce == last_arm_nonce) {
-        return MTB_ARM_RESULT_REPLAY;
-    }
     if (!input->host_connected) {
         return MTB_ARM_RESULT_HOST_DISCONNECTED;
     }
@@ -81,6 +78,9 @@ mtb_arm_result_t mtb_safety_evaluate_arm(
     }
     if (!esc_driver_ready) {
         return MTB_ARM_RESULT_OUTPUT_DISABLED;
+    }
+    if (nonce == last_arm_nonce) {
+        return MTB_ARM_RESULT_REPLAY;
     }
     return MTB_ARM_RESULT_OK;
 }
