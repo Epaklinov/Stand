@@ -4,7 +4,10 @@ This folder contains the portable C protocol codec/parser shared with the ESP32-
 
 - firmware/protocol/mtb_protocol.h — packet structures and API.
 - firmware/protocol/mtb_protocol.c — CRC-8/ATM, encoder and incremental parser.
-- firmware/tests/test_protocol.c — host-side tests, compiled with the system C compiler.
+- firmware/tests/test_protocol.c — host-side packet framing tests.
+- firmware/tests/test_messages.c — host-side HELLO_ACK/TELEMETRY payload codec tests.
+- firmware/protocol/mtb_safety_policy.c — portable safety decision rules.
+- firmware/tests/test_safety_policy.c — host-side boundary tests for heartbeat, current, temperature, sensor fault and interlock.
 
 The module is independent of ESP-IDF, GPIO assignments and motor hardware. It does not configure PWM, sensors, ESC or an emergency-stop circuit. Those items must be added in the ESP-IDF application only after the hardware revision is confirmed.
 
