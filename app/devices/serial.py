@@ -284,6 +284,7 @@ class SerialBench:
         self.firmware_version = None
         self.capabilities = 0
         self._last_telemetry_at = 0.0
+        self.last_command_ack = None
         self.latest = Telemetry(device_mode="serial", control_enabled=False)
         await self.transport.open()
         loop = asyncio.get_running_loop()
@@ -494,6 +495,9 @@ class SerialBench:
             self.transport.last_error = str(exc)
             self.connected = False
             self.state = BenchState.ERROR
+            for waiter in self._ack_waiters.values():
+                if not waiter.done():
+                    waiter.set_exception(exc)
             await self.transport.close()
 
 
