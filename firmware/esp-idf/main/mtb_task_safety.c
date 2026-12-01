@@ -31,7 +31,13 @@ void mtb_task_safety(void *argument) {
         mtb_shared_state_snapshot(state, &snapshot);
 
         input.host_connected = snapshot.host_connected;
-        input.sensor_fault = snapshot.sensor_fault;
+        input.sensor_fault = snapshot.sensor_fault
+            || !mtb_safety_sensor_feedback_is_fresh(
+                snapshot.sensor_feedback_valid,
+                now_ms,
+                snapshot.last_sensor_sample_ms,
+                MTB_SENSOR_FEEDBACK_MAX_AGE_MS
+            );
         input.hardware_estop_active = snapshot.hardware_estop_active;
         input.hardware_interlock_configured = snapshot.hardware_interlock_configured;
         input.communication_fault = snapshot.communication_fault;
