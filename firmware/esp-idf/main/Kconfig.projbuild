@@ -17,7 +17,7 @@ config MTB_UART_RX_GPIO
 config MTB_HOST_HEARTBEAT_TIMEOUT_MS
     int "Host heartbeat timeout (ms)"
     range 500 10000
-    default 2000
+    default 1500
     help
         Link timeout causes the requested throttle to be forced to zero.
 
