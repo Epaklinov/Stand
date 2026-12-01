@@ -26,6 +26,8 @@ CAP_TELEMETRY = 1 << 0
 CAP_STOP = 1 << 1
 FLAG_ESTOP = 1 << 0
 FLAG_SENSOR_FAULT = 1 << 2
+FLAG_LINK_TIMEOUT = 1 << 3
+FLAG_HARDWARE_INTERLOCK_UNCONFIGURED = 1 << 4
 
 # Draft v1 payload, all little-endian:
 # uptime_ms:u32, flags:u16, commanded_permille:u16, actual_permille:u16,
@@ -86,16 +88,26 @@ def decode_telemetry(packet: Packet) -> Telemetry:
     power_w = voltage_v * current_a
     emergency_stop = bool(flags & FLAG_ESTOP)
     sensor_fault = bool(flags & FLAG_SENSOR_FAULT)
+    link_timeout = bool(flags & FLAG_LINK_TIMEOUT)
+    interlock_unconfigured = bool(flags & FLAG_HARDWARE_INTERLOCK_UNCONFIGURED)
     messages = []
     if emergency_stop:
         messages.append("Аппаратный E-Stop активен")
     if sensor_fault:
         messages.append("Контроллер сообщил об ошибке датчика")
+    if link_timeout:
+        messages.append("Истёк watchdog связи с ПК")
+    if interlock_unconfigured:
+        messages.append("Аппаратная блокировка не настроена")
 
     return Telemetry(
         timestamp=datetime.now(UTC),
         connected=True,
-        state=BenchState.ERROR if emergency_stop or sensor_fault else BenchState.READY,
+        state=(
+            BenchState.ERROR
+            if emergency_stop or sensor_fault or link_timeout or interlock_unconfigured
+            else BenchState.READY
+        ),
         commanded_throttle=commanded_permille / 10.0,
         actual_throttle=actual_permille / 10.0,
         thrust_g=thrust_g,
