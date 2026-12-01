@@ -224,7 +224,19 @@ uint8_t mtb_shared_state_try_arm(
         overtemperature_trip_centi_c
     );
 
-    if (safety.throttle_lease_timeout) {
+    const bool esc_feedback_fresh =
+        state->value.esc_feedback_valid
+        && now_ms >= state->value.last_esc_feedback_ms
+        && (now_ms - state->value.last_esc_feedback_ms) <= 100u;
+
+    if (!esc_feedback_fresh) {
+        state->value.safety_latched = true;
+        state->value.armed = false;
+        state->value.requested_throttle_permille = 0u;
+        state->value.throttle_lease_active = false;
+        state->value.throttle_lease_deadline_ms = 0u;
+        result = MTB_ARM_RESULT_SAFETY_INHIBIT;
+    } else if (safety.throttle_lease_timeout) {
         state->value.throttle_lease_active = false;
         state->value.throttle_lease_deadline_ms = 0u;
         state->value.throttle_lease_expired = true;
@@ -388,14 +400,12 @@ void mtb_shared_state_set_esc_feedback(
             && state->value.throttle_lease_active
             && now_ms < state->value.throttle_lease_deadline_ms
             && state->value.requested_throttle_permille > 0u;
-        if (!output_permitted && (actual_throttle_permille > 0u || output_active)) {
-            /* Report the real feedback, but latch if the driver ignored an inhibit. */
-            state->value.safety_latched = true;
-            state->value.armed = false;
-            state->value.requested_throttle_permille = 0u;
-            state->value.throttle_lease_active = false;
-            state->value.throttle_lease_deadline_ms = 0u;
-        }
+        /*
+         * Keep reporting the driver's real ramp-down feedback after DISARM.
+         * STOP/DISARM waits for output-off; only timeout or a separate safety
+         * fault latches an error.
+         */
+        (void)output_permitted;
         state->value.actual_throttle_permille = actual_throttle_permille;
         state->value.esc_output_active = output_active;
         state->value.esc_feedback_valid = true;
