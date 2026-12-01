@@ -8,10 +8,13 @@ from app.main import app
 def test_health_and_simulator_flow() -> None:
     with TestClient(app) as client:
         assert client.get("/health").json()["ok"] is True
-        assert client.get("/status").json()["connected"] is False
+        initial = client.get("/status").json()
+        assert initial["connected"] is False
+        assert initial["telemetry"]["measurements_valid"] is False
         connected = client.post("/connect")
         assert connected.status_code == 200
         assert connected.json()["connected"] is True
+        assert connected.json()["telemetry"]["measurements_valid"] is True
         throttle = client.post("/throttle", json={"value": 35})
         assert throttle.status_code == 200
         assert client.post("/stop").status_code == 200
