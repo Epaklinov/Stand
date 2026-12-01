@@ -1,4 +1,14 @@
 #include "mtb_safety_policy.h"
+#include "mtb_messages.h"
+
+_Static_assert(MTB_ARM_RESULT_OK == MTB_COMMAND_RESULT_OK, "ARM OK result mismatch");
+_Static_assert(MTB_ARM_RESULT_INVALID == MTB_COMMAND_RESULT_INVALID, "ARM INVALID result mismatch");
+_Static_assert(MTB_ARM_RESULT_NOT_ARMED == MTB_COMMAND_RESULT_NOT_ARMED, "ARM NOT_ARMED result mismatch");
+_Static_assert(MTB_ARM_RESULT_SAFETY_INHIBIT == MTB_COMMAND_RESULT_SAFETY_INHIBIT, "ARM safety result mismatch");
+_Static_assert(MTB_ARM_RESULT_OUTPUT_DISABLED == MTB_COMMAND_RESULT_OUTPUT_DISABLED, "ARM output result mismatch");
+_Static_assert(MTB_ARM_RESULT_REPLAY == MTB_COMMAND_RESULT_REPLAY, "ARM replay result mismatch");
+_Static_assert(MTB_ARM_RESULT_HOST_DISCONNECTED == MTB_COMMAND_RESULT_HOST_DISCONNECTED, "ARM host result mismatch");
+_Static_assert(MTB_ARM_RESULT_ALREADY_ARMED == MTB_COMMAND_RESULT_ALREADY_ARMED, "ARM already-armed result mismatch");
 
 #include <assert.h>
 #include <stdio.h>
@@ -144,6 +154,34 @@ static void test_arm_policy_requires_all_interlocks(void) {
     ) == MTB_ARM_RESULT_SAFETY_INHIBIT);
 
     input = safe_input();
+    input.last_host_heartbeat_ms = 10000u;
+    assert(mtb_safety_evaluate_arm(
+        &input, 11501u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, 0x1234567Du, 0u
+    ) == MTB_ARM_RESULT_SAFETY_INHIBIT);
+
+    input = safe_input();
+    input.current_ma = OVERCURRENT_TRIP_MA + 1u;
+    assert(mtb_safety_evaluate_arm(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, 0x1234567Eu, 0u
+    ) == MTB_ARM_RESULT_SAFETY_INHIBIT);
+
+    input = safe_input();
+    input.temperature_centi_c = OVERTEMPERATURE_TRIP_CENTI_C + 1;
+    assert(mtb_safety_evaluate_arm(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, 0x1234567Fu, 0u
+    ) == MTB_ARM_RESULT_SAFETY_INHIBIT);
+
+    input = safe_input();
+    input.safety_latched = true;
+    assert(mtb_safety_evaluate_arm(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, 0x12345670u, 0u
+    ) == MTB_ARM_RESULT_SAFETY_INHIBIT);
+
+    input = safe_input();
     input.hardware_interlock_configured = false;
     assert(mtb_safety_evaluate_arm(
         &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
@@ -166,6 +204,11 @@ static void test_arm_policy_requires_all_interlocks(void) {
     assert(mtb_safety_evaluate_arm(
         &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
         OVERTEMPERATURE_TRIP_CENTI_C, true, 0u, 0u
+    ) == MTB_ARM_RESULT_INVALID);
+
+    assert(mtb_safety_evaluate_arm(
+        NULL, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, 0x12345671u, 0u
     ) == MTB_ARM_RESULT_INVALID);
 }
 
