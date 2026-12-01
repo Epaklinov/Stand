@@ -25,4 +25,6 @@ def test_corrupt_frame_is_discarded_and_next_frame_recovers() -> None:
     bad = bytearray(encode_packet(Packet(message_type=1, sequence=1, payload=b"bad")))
     bad[-1] ^= 0xFF
     good = encode_packet(Packet(message_type=2, sequence=2, payload=b"ok"))
-    assert PacketParser().feed(bytes(bad) + good) == [Packet(message_type=2, sequence=2, payload=b"ok")]
+    assert PacketParser().feed(bytes(bad) + good) == [
+        Packet(message_type=2, sequence=2, payload=b"ok")
+    ]
