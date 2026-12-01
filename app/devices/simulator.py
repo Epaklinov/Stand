@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import random
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from app.models import BenchState, Telemetry
 
@@ -24,10 +24,11 @@ class SimulatedBench:
         self.state = BenchState.DISCONNECTED
 
     async def connect(self) -> None:
+        if self.connected:
+            return
         self.connected = True
-        self.state = BenchState.READY
-        self._emergency_stop = False
-        self._safety_message = None
+        # A latched safety stop must not be cleared by a repeated connect request.
+        self.state = BenchState.ERROR if self._emergency_stop else BenchState.READY
         self._last_update = time.monotonic()
 
     async def close(self) -> None:
@@ -106,7 +107,7 @@ class SimulatedBench:
         raw = int(100_000 + thrust * 120)
 
         return Telemetry(
-            timestamp=datetime.now(timezone.utc),
+            timestamp=datetime.now(UTC),
             connected=self.connected,
             state=self.state,
             commanded_throttle=round(self.commanded_throttle, 2),
