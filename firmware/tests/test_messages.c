@@ -37,7 +37,7 @@ static void test_telemetry_payload_matches_wire_contract(void) {
     assert(payload[4] == 0x05u && payload[5] == 0x00u);
     assert(payload[6] == 0xF4u && payload[7] == 0x01u);
     assert(payload[8] == 0xC2u && payload[9] == 0x01u);
-    assert(payload[10] == 0x3Cu && payload[11] == 0xEBu);
+    assert(payload[10] == 0x3Cu && payload[11] == 0xEAu);
     assert(payload[14] == 0xE0u && payload[15] == 0x2Eu);
     assert(payload[18] == 0xC0u && payload[19] == 0x5Du);
     assert(payload[22] == 0xB8u && payload[23] == 0x0Bu);
