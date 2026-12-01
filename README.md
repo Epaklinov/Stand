@@ -8,7 +8,7 @@
 ## Состав
 
 - PC application: Python, FastAPI, WebSocket, HTML/CSS/JavaScript, Chart.js.
-- Device layer: единый интерфейс контроллера; на первом этапе — симулятор, далее — USB Serial.
+- Device layer: единый интерфейс контроллера, симулятор и read-only USB Serial adapter.
 - Test engine: ручное управление, линейный профиль и ступенчатый тест.
 - Data processing: вычисление электрической мощности и удельной тяги г/Вт.
 - Storage: CSV-логи сессий; экспорт XLSX.
@@ -28,7 +28,9 @@
 
 ## Основные API
 
-- POST /connect — подключение симулятора (физический Serial пока не реализован).
+- GET /ports — список доступных COM/Serial-портов.
+- POST /connect — подключение симулятора или ESP32-S3 через USB Serial.
+- POST /disconnect — закрытие соединения.
 - POST /throttle — задание газа в диапазоне 0–100%.
 - POST /stop — программная команда остановки.
 - POST /tare — тарирование.
