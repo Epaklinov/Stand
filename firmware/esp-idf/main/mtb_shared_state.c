@@ -2,6 +2,8 @@
 
 #include <string.h>
 
+#include "mtb_safety_policy.h"
+
 esp_err_t mtb_shared_state_init(mtb_shared_state_t *state) {
     if (state == NULL) {
         return ESP_ERR_INVALID_ARG;
@@ -40,6 +42,7 @@ void mtb_shared_state_on_hello(mtb_shared_state_t *state, uint64_t now_ms) {
         state->value.last_host_heartbeat_ms = now_ms;
         /* HELLO is not an E-Stop acknowledgement and never clears hardware faults. */
         state->value.requested_throttle_permille = 0u;
+        state->value.armed = false;
         xSemaphoreGive(state->mutex);
     }
 }
@@ -58,13 +61,76 @@ void mtb_shared_state_on_heartbeat(mtb_shared_state_t *state, uint64_t now_ms) {
 }
 
 void mtb_shared_state_request_stop(mtb_shared_state_t *state) {
+    mtb_shared_state_disarm(state);
+}
+
+void mtb_shared_state_disarm(mtb_shared_state_t *state) {
     if (state == NULL || state->mutex == NULL) {
         return;
     }
     if (xSemaphoreTake(state->mutex, portMAX_DELAY) == pdTRUE) {
+        state->value.armed = false;
         state->value.requested_throttle_permille = 0u;
+        state->value.actual_throttle_permille = 0u;
+        state->value.esc_output_active = false;
         xSemaphoreGive(state->mutex);
     }
+}
+
+uint8_t mtb_shared_state_try_arm(
+    mtb_shared_state_t *state,
+    uint32_t nonce,
+    uint64_t now_ms,
+    uint32_t heartbeat_timeout_ms,
+    uint32_t overcurrent_trip_ma,
+    int16_t overtemperature_trip_centi_c,
+    bool esc_driver_ready
+) {
+    mtb_safety_input_t input;
+    mtb_arm_result_t result;
+
+    if (state == NULL || state->mutex == NULL) {
+        return MTB_COMMAND_RESULT_INVALID;
+    }
+    if (xSemaphoreTake(state->mutex, portMAX_DELAY) != pdTRUE) {
+        return MTB_COMMAND_RESULT_SAFETY_INHIBIT;
+    }
+
+    if (state->value.armed) {
+        xSemaphoreGive(state->mutex);
+        return MTB_COMMAND_RESULT_ALREADY_ARMED;
+    }
+
+    input.host_connected = state->value.host_connected;
+    input.sensor_fault = state->value.sensor_fault;
+    input.hardware_estop_active = state->value.hardware_estop_active;
+    input.hardware_interlock_configured = state->value.hardware_interlock_configured;
+    input.communication_fault = state->value.communication_fault;
+    input.safety_latched = state->value.safety_latched;
+    input.last_host_heartbeat_ms = state->value.last_host_heartbeat_ms;
+    input.current_ma = state->value.current_ma;
+    input.temperature_centi_c = state->value.temperature_centi_c;
+
+    result = mtb_safety_evaluate_arm(
+        &input,
+        now_ms,
+        heartbeat_timeout_ms,
+        overcurrent_trip_ma,
+        overtemperature_trip_centi_c,
+        esc_driver_ready,
+        nonce,
+        state->value.last_arm_nonce
+    );
+    if (result == MTB_ARM_RESULT_OK) {
+        state->value.armed = true;
+        state->value.last_arm_nonce = nonce;
+        state->value.requested_throttle_permille = 0u;
+        state->value.actual_throttle_permille = 0u;
+        state->value.esc_output_active = false;
+    }
+
+    xSemaphoreGive(state->mutex);
+    return (uint8_t)result;
 }
 
 void mtb_shared_state_on_link_timeout(mtb_shared_state_t *state) {
@@ -75,6 +141,7 @@ void mtb_shared_state_on_link_timeout(mtb_shared_state_t *state) {
         state->value.host_connected = false;
         state->value.communication_fault = true;
         state->value.safety_latched = true;
+        state->value.armed = false;
         state->value.requested_throttle_permille = 0u;
         state->value.actual_throttle_permille = 0u;
         state->value.esc_output_active = false;
@@ -88,6 +155,7 @@ void mtb_shared_state_latch_hardware_estop(mtb_shared_state_t *state) {
     }
     if (xSemaphoreTake(state->mutex, portMAX_DELAY) == pdTRUE) {
         state->value.hardware_estop_active = true;
+        state->value.armed = false;
         state->value.requested_throttle_permille = 0u;
         state->value.actual_throttle_permille = 0u;
         state->value.esc_output_active = false;
@@ -113,6 +181,7 @@ void mtb_shared_state_inhibit_output(mtb_shared_state_t *state) {
         return;
     }
     if (xSemaphoreTake(state->mutex, portMAX_DELAY) == pdTRUE) {
+        state->value.armed = false;
         state->value.requested_throttle_permille = 0u;
         state->value.actual_throttle_permille = 0u;
         state->value.esc_output_active = false;
@@ -148,8 +217,17 @@ void mtb_shared_state_set_esc_feedback(
         return;
     }
     if (xSemaphoreTake(state->mutex, portMAX_DELAY) == pdTRUE) {
-        state->value.actual_throttle_permille = actual_throttle_permille;
-        state->value.esc_output_active = output_active;
+        const bool output_permitted =
+            state->value.armed
+            && state->value.host_connected
+            && !state->value.sensor_fault
+            && state->value.hardware_interlock_configured
+            && !state->value.hardware_estop_active
+            && !state->value.communication_fault
+            && !state->value.safety_latched;
+        state->value.actual_throttle_permille =
+            output_permitted ? actual_throttle_permille : 0u;
+        state->value.esc_output_active = output_permitted && output_active;
         xSemaphoreGive(state->mutex);
     }
 }
