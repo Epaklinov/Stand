@@ -49,6 +49,7 @@ CRC-8/ATM: polynomial `0x07`, init `0x00`, xorout `0x00`, без отражен�
 - `throttle_permille`: 0..1000 (0..100%).
 - `lease_ms`: 50..250 мс. Уставка действует только в пределах lease; при отсутствии обновления ESP32 обязана сбросить output в 0 и защёлкнуть fault.
 - ПК должен обновлять команду циклически с периодом не более 50 мс, с монотонно растущим command_id.
+- Firmware safety policy всегда запрещает output при host_connected=false, даже до истечения heartbeat timeout.
 - `STATUS` ACK payload: `command_id:u16, result_code:u8, status_flags:u8, accepted_permille:u16` — ровно 6 байт. ПК не считает команду принятой без ACK с совпадающим command_id.
 - `ARM` payload: случайный nonce:u32. ARM разрешается только при настроенном аппаратном interlock, неактивном E-Stop, исправных датчиках и валидном heartbeat. После ARM output остаётся 0 до первого SET_THROTTLE.
 - `DISARM` payload пустой. STOP остаётся отдельной командой и должен иметь более высокий приоритет, чем throttle/ARM.
