@@ -31,13 +31,30 @@ CRC-8/ATM: polynomial `0x07`, init `0x00`, xorout `0x00`, без отражен�
 | `0x01` | ПК → ESP32 | HELLO | пустой |
 | `0x02` | ESP32 → ПК | HELLO_ACK | `fw_major:u8, fw_minor:u8, capabilities:u16` |
 | `0x03` | ПК → ESP32 | HEARTBEAT | пустой; отправляется каждые 500 мс после handshake |
-| `0x10` | ПК → ESP32 | SET_THROTTLE | зарезервирован, не использовать пока |
+| `0x10` | ПК → ESP32 | SET_THROTTLE | draft: command_id, throttle_permille, lease_ms |
 | `0x11` | ПК → ESP32 | STOP | пустой; отправляется только при capability STOP |
 | `0x12` | ПК → ESP32 | TARE | зарезервирован, пока заблокирован |
 | `0x13` | ПК → ESP32 | CALIBRATE | зарезервирован, пока заблокирован |
+| `0x14` | ПК → ESP32 | ARM | draft: nonce:u32; требует interlock и E-Stop healthy |
+| `0x15` | ПК → ESP32 | DISARM | пустой; немедленно требует нулевого output |
 | `0x30` | ESP32 → ПК | TELEMETRY | структура 32 байта ниже |
-| `0x31` | ESP32 → ПК | STATUS / ACK | зарезервирован |
+| `0x31` | ESP32 → ПК | STATUS / ACK | draft: подтверждение command_id и фактически принятой уставки |
 | `0x7F` | ESP32 → ПК | ERROR | UTF-8 текст, до 200 байт |
+
+## Управление газом — draft payload contract
+
+Эта секция описывает будущий wire contract и **не включает отправку команд из PC приложения**. Firmware, аппаратные interlock и испытания на реальном приводе ещё отсутствуют.
+
+- `SET_THROTTLE` payload: `command_id:u16, throttle_permille:u16, lease_ms:u16` — little-endian, ровно 6 байт.
+- `throttle_permille`: 0..1000 (0..100%).
+- `lease_ms`: 50..250 мс. Уставка действует только в пределах lease; при отсутствии обновления ESP32 обязана сбросить output в 0 и защёлкнуть fault.
+- ПК должен обновлять команду циклически с периодом не более 50 мс, с монотонно растущим command_id.
+- `STATUS` ACK payload: `command_id:u16, result_code:u8, status_flags:u8, accepted_permille:u16` — ровно 6 байт. ПК не считает команду принятой без ACK с совпадающим command_id.
+- `ARM` payload: случайный nonce:u32. ARM разрешается только при настроенном аппаратном interlock, неактивном E-Stop, исправных датчиках и валидном heartbeat. После ARM output остаётся 0 до первого SET_THROTTLE.
+- `DISARM` payload пустой. STOP остаётся отдельной командой и должен иметь более высокий приоритет, чем throttle/ARM.
+- ESP32 обязана ограничивать ramp-rate и проверять ток/температуру локально; ПК не является единственным safety layer.
+
+Golden vector для SET_THROTTLE: command_id=0x1234, target=750 permille, lease=250 ms → bytes `34 12 EE 02 FA 00`.
 
 ## HELLO_ACK capabilities
 
@@ -96,7 +113,7 @@ PC не разблокирует управление приводом толь�
 5. Внутренний task watchdog safety-задачи настроен на 3 секунды.
 6. После успешного рукопожатия PC может отправить STOP только при `CAP_STOP`.
 7. Если TELEMETRY отсутствует более 1.5 секунды, соединение помечается как ERROR.
-8. В текущей версии команды SET_THROTTLE, TARE, CALIBRATE и автоматические тесты через Serial отключены.
+8. В текущей версии команды SET_THROTTLE, ARM, DISARM, TARE, CALIBRATE и автоматические тесты через Serial отключены.
 9. Численный предел максимального времени испытания в исходной схеме не указан; firmware TEST_START пока не реализован.
 10. Аппаратный аварийный контур должен отключать привод независимо от ESP32 task scheduling, UART и ПК.
 
