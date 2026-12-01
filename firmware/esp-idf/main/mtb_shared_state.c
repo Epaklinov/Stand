@@ -223,7 +223,9 @@ uint8_t mtb_shared_state_try_arm(
         overcurrent_trip_ma,
         overtemperature_trip_centi_c
     );
-    if (safety.throttle_lease_timeout) {
+    if (state->value.esc_output_active || state->value.actual_throttle_permille > 0u) {
+        result = MTB_ARM_RESULT_SAFETY_INHIBIT;
+    } else if (safety.throttle_lease_timeout) {
         state->value.throttle_lease_active = false;
         state->value.throttle_lease_deadline_ms = 0u;
         state->value.throttle_lease_expired = true;
