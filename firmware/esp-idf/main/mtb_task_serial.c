@@ -105,9 +105,42 @@ static void send_status_ack(
     send_packet(context, MTB_MSG_STATUS, payload, sizeof(payload));
 }
 
+static uint8_t snapshot_status_flags(const mtb_shared_snapshot_t *snapshot) {
+    uint16_t flags = 0u;
+
+    if (snapshot == NULL) {
+        return 0u;
+    }
+    if (snapshot->hardware_estop_active) {
+        flags |= MTB_STATUS_ESTOP_ACTIVE;
+    }
+    if (snapshot->esc_output_active) {
+        flags |= MTB_STATUS_ESC_OUTPUT_ACTIVE;
+    }
+    if (snapshot->sensor_fault) {
+        flags |= MTB_STATUS_SENSOR_FAULT;
+    }
+    if (snapshot->communication_fault) {
+        flags |= MTB_STATUS_LINK_TIMEOUT;
+    }
+    if (!snapshot->hardware_interlock_configured) {
+        flags |= MTB_STATUS_HARDWARE_INTERLOCK_UNCONFIGURED;
+    }
+    if (snapshot->safety_latched) {
+        flags |= MTB_STATUS_SAFETY_LATCHED;
+    }
+    if (snapshot->armed) {
+        flags |= MTB_STATUS_ARMED;
+    }
+    return (uint8_t)(flags & 0xFFu);
+}
+
 static void send_hello_ack(mtb_serial_context_t *context) {
     uint8_t payload[MTB_HELLO_ACK_PAYLOAD_SIZE] = {0};
-    const uint16_t capabilities = MTB_CAP_TELEMETRY | MTB_CAP_STOP;
+    uint16_t capabilities = MTB_CAP_TELEMETRY | MTB_CAP_STOP;
+#if MTB_ESC_OUTPUT_IMPLEMENTED && MTB_SENSOR_BACKEND_IMPLEMENTED && MTB_HARDWARE_ESTOP_IMPLEMENTED
+    capabilities |= MTB_CAP_ARM | MTB_CAP_THROTTLE;
+#endif
 
     if (!mtb_encode_hello_ack_payload(0u, 1u, capabilities, payload, sizeof(payload))) {
         ESP_LOGE(TAG, "Failed to encode HELLO_ACK");
@@ -170,7 +203,69 @@ static void handle_packet(const mtb_packet_t *packet, void *argument) {
                 return;
             }
             mtb_shared_state_request_stop(context->shared);
-            ESP_LOGW(TAG, "STOP received; requested throttle set to zero");
+            mtb_shared_state_snapshot(context->shared, &snapshot);
+            send_status_ack(
+                context,
+                packet->sequence,
+                MTB_COMMAND_RESULT_OK,
+                snapshot_status_flags(&snapshot),
+                0u
+            );
+            ESP_LOGW(TAG, "STOP received; controller disarmed and throttle set to zero");
+            break;
+
+        case MTB_MSG_ARM: {
+            uint32_t nonce = 0u;
+            uint8_t result;
+
+            if (!mtb_decode_arm_payload(packet->payload, packet->length, &nonce)) {
+                send_error(context, "Invalid ARM payload");
+                return;
+            }
+
+            result = mtb_shared_state_try_arm(
+                context->shared,
+                nonce,
+                now_ms(),
+                CONFIG_MTB_HOST_HEARTBEAT_TIMEOUT_MS,
+                MTB_OVERCURRENT_TRIP_MA,
+                MTB_OVERTEMPERATURE_TRIP_CENTI_C,
+                MTB_ESC_OUTPUT_IMPLEMENTED
+                    && MTB_SENSOR_BACKEND_IMPLEMENTED
+                    && MTB_HARDWARE_ESTOP_IMPLEMENTED
+            );
+            mtb_shared_state_snapshot(context->shared, &snapshot);
+            send_status_ack(
+                context,
+                packet->sequence,
+                result,
+                snapshot_status_flags(&snapshot),
+                0u
+            );
+            if (result == MTB_COMMAND_RESULT_OK) {
+                ESP_LOGI(TAG, "ARM accepted; ESC output remains at zero until SET_THROTTLE");
+            } else {
+                ESP_LOGW(TAG, "ARM rejected with result=%u; output remains inhibited",
+                         (unsigned)result);
+            }
+            break;
+        }
+
+        case MTB_MSG_DISARM:
+            if (packet->length != 0u) {
+                send_error(context, "DISARM payload must be empty");
+                return;
+            }
+            mtb_shared_state_disarm(context->shared);
+            mtb_shared_state_snapshot(context->shared, &snapshot);
+            send_status_ack(
+                context,
+                packet->sequence,
+                MTB_COMMAND_RESULT_OK,
+                snapshot_status_flags(&snapshot),
+                0u
+            );
+            ESP_LOGI(TAG, "DISARM received; armed state cleared");
             break;
 
         case MTB_MSG_SET_THROTTLE: {
@@ -187,15 +282,17 @@ static void handle_packet(const mtb_packet_t *packet, void *argument) {
              * non-zero setpoint while the physical ESC driver/interlock are
              * intentionally unconfigured.
              */
+            mtb_shared_state_snapshot(context->shared, &snapshot);
             send_status_ack(
                 context,
-                command.command_id,
-                MTB_COMMAND_RESULT_OUTPUT_DISABLED,
-                (uint8_t)(MTB_STATUS_HARDWARE_INTERLOCK_UNCONFIGURED
-                    | MTB_STATUS_SAFETY_LATCHED),
+                packet->sequence,
+                snapshot.armed
+                    ? MTB_COMMAND_RESULT_OUTPUT_DISABLED
+                    : MTB_COMMAND_RESULT_NOT_ARMED,
+                snapshot_status_flags(&snapshot),
                 0u
             );
-            ESP_LOGW(TAG, "SET_THROTTLE command %u rejected: ESC output disabled",
+            ESP_LOGW(TAG, "SET_THROTTLE command %u rejected: driver/interlock not enabled",
                      (unsigned)command.command_id);
             break;
         }
@@ -236,6 +333,9 @@ static void send_telemetry(mtb_serial_context_t *context) {
     }
     if (snapshot.safety_latched) {
         flags |= MTB_STATUS_SAFETY_LATCHED;
+    }
+    if (snapshot.armed) {
+        flags |= MTB_STATUS_ARMED;
     }
 
     telemetry.uptime_ms = (uint32_t)now_ms();
