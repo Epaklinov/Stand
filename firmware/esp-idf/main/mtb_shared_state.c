@@ -134,7 +134,9 @@ uint8_t mtb_shared_state_apply_throttle_command(
         overcurrent_trip_ma,
         overtemperature_trip_centi_c
     );
-    if (safety.throttle_lease_timeout) {
+    if (state->value.esc_output_active || state->value.actual_throttle_permille > 0u) {
+        result = MTB_ARM_RESULT_SAFETY_INHIBIT;
+    } else if (safety.throttle_lease_timeout) {
         state->value.throttle_lease_active = false;
         state->value.throttle_lease_deadline_ms = 0u;
         state->value.throttle_lease_expired = true;
@@ -228,8 +230,6 @@ uint8_t mtb_shared_state_try_arm(
         state->value.safety_latched = true;
         state->value.armed = false;
         state->value.requested_throttle_permille = 0u;
-        state->value.actual_throttle_permille = 0u;
-        state->value.esc_output_active = false;
         result = MTB_ARM_RESULT_SAFETY_INHIBIT;
     } else {
         result = mtb_safety_evaluate_arm(
@@ -304,8 +304,6 @@ void mtb_shared_state_latch_safety_fault(mtb_shared_state_t *state) {
         state->value.safety_latched = true;
         state->value.armed = false;
         state->value.requested_throttle_permille = 0u;
-        state->value.actual_throttle_permille = 0u;
-        state->value.esc_output_active = false;
         state->value.throttle_lease_active = false;
         state->value.throttle_lease_deadline_ms = 0u;
         xSemaphoreGive(state->mutex);
@@ -319,8 +317,6 @@ void mtb_shared_state_inhibit_output(mtb_shared_state_t *state) {
     if (xSemaphoreTake(state->mutex, portMAX_DELAY) == pdTRUE) {
         state->value.armed = false;
         state->value.requested_throttle_permille = 0u;
-        state->value.actual_throttle_permille = 0u;
-        state->value.esc_output_active = false;
         state->value.throttle_lease_active = false;
         state->value.throttle_lease_deadline_ms = 0u;
         xSemaphoreGive(state->mutex);
