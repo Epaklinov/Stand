@@ -106,3 +106,19 @@ def test_manual_throttle_is_locked_during_linear_profile() -> None:
         blocked = client.post("/throttle", json={"value": 90})
         assert blocked.status_code == 409
         client.post("/test/abort")
+
+
+
+def test_serial_connect_requires_a_port() -> None:
+    with TestClient(app) as client:
+        response = client.post("/connect", json={"mode": "serial"})
+        assert response.status_code == 422
+
+
+def test_ports_endpoint_has_expected_shape() -> None:
+    with TestClient(app) as client:
+        response = client.get("/ports")
+        assert response.status_code == 200
+        payload = response.json()
+        assert "available" in payload
+        assert isinstance(payload["ports"], list)
