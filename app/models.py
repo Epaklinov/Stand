@@ -83,6 +83,7 @@ class Telemetry(BaseModel):
     safety_message: str | None = None
     device_mode: Literal["simulator", "serial"] = "simulator"
     control_enabled: bool = False
+    stop_enabled: bool = False
 
 
 class StatusResponse(BaseModel):
@@ -93,4 +94,5 @@ class StatusResponse(BaseModel):
     active_test_id: str | None = None
     last_error: str | None = None
     control_enabled: bool = False
+    stop_enabled: bool = False
     port: str | None = None
