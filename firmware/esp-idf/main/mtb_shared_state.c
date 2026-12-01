@@ -212,6 +212,12 @@ void mtb_shared_state_publish_sensors(
         state->value.current_ma = sample->current_ma;
         state->value.temperature_centi_c = sample->temperature_centi_c;
         state->value.hx711_raw = sample->hx711_raw;
+        if (sample->sensor_fault) {
+            state->value.armed = false;
+            state->value.requested_throttle_permille = 0u;
+            state->value.actual_throttle_permille = 0u;
+            state->value.esc_output_active = false;
+        }
         xSemaphoreGive(state->mutex);
     }
 }
