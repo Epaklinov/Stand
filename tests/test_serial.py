@@ -252,3 +252,63 @@ def test_latched_software_safety_fault_is_reported_as_error() -> None:
 
     assert telemetry.state.value == "error"
     assert "Защёлкнута программная аварийная защита" in (telemetry.safety_message or "")
+
+
+
+def test_serial_heartbeat_failure_closes_uart_transport(monkeypatch: pytest.MonkeyPatch) -> None:
+    import app.devices.serial as serial_module
+
+    class BrokenBridge:
+        def __init__(self) -> None:
+            self.connected = True
+            self.last_error = None
+            self.closed = False
+
+        async def send(self, _packet: Packet) -> None:
+            raise OSError("USB cable removed")
+
+        async def close(self) -> None:
+            self.connected = False
+            self.closed = True
+
+    async def scenario() -> None:
+        device = SerialBench("COM_FAKE")
+        bridge = BrokenBridge()
+        device.transport = bridge  # type: ignore[assignment]
+        device.connected = True
+        await device._heartbeat_loop()
+        assert device.connected is False
+        assert device.state.value == "error"
+        assert bridge.closed is True
+
+    asyncio.run(scenario())
+
+
+def test_serial_protocol_error_closes_uart_transport() -> None:
+    class BrokenBridge:
+        def __init__(self) -> None:
+            self.connected = True
+            self.last_error = None
+            self.closed = False
+            self.packet = Packet(0x30, 1, b"", version=99)
+
+        async def receive(self, timeout: float) -> Packet:
+            packet = self.packet
+            self.packet = Packet(0x30, 2, b"", version=99)
+            return packet
+
+        async def close(self) -> None:
+            self.connected = False
+            self.closed = True
+
+    async def scenario() -> None:
+        device = SerialBench("COM_FAKE")
+        bridge = BrokenBridge()
+        device.transport = bridge  # type: ignore[assignment]
+        device.connected = True
+        await device._consume_packets()
+        assert device.connected is False
+        assert device.state.value == "error"
+        assert bridge.closed is True
+
+    asyncio.run(scenario())
