@@ -63,6 +63,10 @@ function renderTelemetry(data) {
   $("throttleValue").textContent = Math.round(data.commanded_throttle || 0) + "%";
   $("statePill").textContent = String(data.state || "unknown").toUpperCase();
   $("statePill").className = "state-pill " + (data.state === "running" ? "running" : ["error", "aborted"].includes(data.state) ? data.state : "");
+  const armed = data.armed === true;
+  $("armStateTag").textContent = armed ? "ARMED" : "DISARMED";
+  $("armStateTag").classList.toggle("armed", armed);
+  $("armStateTag").classList.toggle("disarmed", !armed);
   if (data.safety_message && data.safety_message !== lastSafetyMessage) {
     logEvent(data.safety_message, "error");
   }
