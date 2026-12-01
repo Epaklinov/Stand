@@ -13,6 +13,7 @@
 - Data processing: вычисление электрической мощности и удельной тяги г/Вт.
 - Storage: CSV-логи сессий; экспорт XLSX.
 - Protocol: бинарные пакеты с версией, sequence number и CRC-8/ATM.
+- Firmware protocol: portable C encoder/parser with native host tests; ESP-IDF tasks and hardware drivers are not yet included.
 
 ## Быстрый запуск
 
@@ -50,6 +51,8 @@ Serial adapter использует 230400 baud, 8N1 и draft protocol v1 из `
 ## Разработка
 
     python -m pytest -q
+    cc -std=c11 -Wall -Wextra -Werror -pedantic -Ifirmware/protocol firmware/protocol/mtb_protocol.c firmware/tests/test_protocol.c -o /tmp/mtb_protocol_test
+    /tmp/mtb_protocol_test
     ruff check .
 
 Подробности: docs/architecture.md и docs/protocol.md.
