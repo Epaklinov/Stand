@@ -127,6 +127,11 @@ uint8_t mtb_shared_state_apply_throttle_command(
     input.current_ma = state->value.current_ma;
     input.temperature_centi_c = state->value.temperature_centi_c;
 
+    const bool esc_feedback_fresh =
+        state->value.esc_feedback_valid
+        && now_ms >= state->value.last_esc_feedback_ms
+        && (now_ms - state->value.last_esc_feedback_ms) <= 100u;
+
     safety = mtb_safety_evaluate(
         &input,
         now_ms,
@@ -134,8 +139,13 @@ uint8_t mtb_shared_state_apply_throttle_command(
         overcurrent_trip_ma,
         overtemperature_trip_centi_c
     );
-    if (state->value.esc_output_active || state->value.actual_throttle_permille > 0u) {
-        result = MTB_ARM_RESULT_SAFETY_INHIBIT;
+    if (!esc_feedback_fresh) {
+        state->value.safety_latched = true;
+        state->value.armed = false;
+        state->value.requested_throttle_permille = 0u;
+        state->value.throttle_lease_active = false;
+        state->value.throttle_lease_deadline_ms = 0u;
+        result = MTB_COMMAND_RESULT_SAFETY_INHIBIT;
     } else if (safety.throttle_lease_timeout) {
         state->value.throttle_lease_active = false;
         state->value.throttle_lease_deadline_ms = 0u;
@@ -389,23 +399,11 @@ void mtb_shared_state_set_esc_feedback(
             state->value.throttle_lease_deadline_ms = 0u;
         }
 
-        const bool output_permitted =
-            state->value.armed
-            && state->value.host_connected
-            && !state->value.sensor_fault
-            && state->value.hardware_interlock_configured
-            && !state->value.hardware_estop_active
-            && !state->value.communication_fault
-            && !state->value.safety_latched
-            && state->value.throttle_lease_active
-            && now_ms < state->value.throttle_lease_deadline_ms
-            && state->value.requested_throttle_permille > 0u;
         /*
          * Keep reporting the driver's real ramp-down feedback after DISARM.
          * STOP/DISARM waits for output-off; only timeout or a separate safety
          * fault latches an error.
          */
-        (void)output_permitted;
         state->value.actual_throttle_permille = actual_throttle_permille;
         state->value.esc_output_active = output_active;
         state->value.esc_feedback_valid = true;
