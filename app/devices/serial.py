@@ -205,6 +205,10 @@ class SerialBench:
     mode = "serial"
     control_enabled = False
 
+    @property
+    def stop_enabled(self) -> bool:
+        return self.connected and bool(self.capabilities & CAP_STOP)
+
     def __init__(self, port: str, baudrate: int = BAUDRATE) -> None:
         self.port = port
         self.transport = SerialBridge(port, baudrate)
@@ -282,7 +286,7 @@ class SerialBench:
             await self.close()
             self.state = BenchState.ERROR
             raise RuntimeError(f"Потеря телеметрии от {self.port}: {age:.1f} с")
-        return self.latest.model_copy(deep=True)
+        return self.latest.model_copy(deep=True, update={"stop_enabled": self.stop_enabled})
 
     async def _send(self, message_type: int, payload: bytes = b"") -> None:
         self._sequence = (self._sequence + 1) & 0xFFFF
