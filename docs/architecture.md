@@ -43,3 +43,8 @@ Serial должен быть отдельной реализацией BenchDevi
 `app/devices/serial.py` реализует перечисление портов, чтение/запись фреймов, HELLO/HELLO_ACK handshake, decode TELEMETRY и timeout при потере потока. `SerialBench` реализует тот же device contract, что и симулятор, однако `control_enabled=False`: set_throttle, tare, calibration и тестовые профили завершаются отказом. Единственная отправляемая операционная команда — STOP, только если firmware объявила `CAP_STOP`.
 
 Payload v1 является draft контрактом; его нужно сверить с firmware. Serial mode не делает аппаратную интеграцию безопасной и не заменяет физический E-Stop.
+
+
+## Firmware-side protocol module
+
+`firmware/protocol/mtb_protocol.c` is a portable C implementation of the same packet framing, CRC-8/ATM and incremental parser used by the PC. It deliberately contains no GPIO, sensor, ESC, PWM or E-Stop hardware code. Native compiler tests run in CI so the PC and firmware implementations can be compared before an ESP-IDF transport/task layer is added.
