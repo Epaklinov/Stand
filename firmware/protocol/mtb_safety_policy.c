@@ -2,6 +2,8 @@
 
 #include <stddef.h>
 
+#include "mtb_messages.h"
+
 mtb_safety_decision_t mtb_safety_evaluate(
     const mtb_safety_input_t *input,
     uint64_t now_ms,
@@ -42,4 +44,43 @@ mtb_safety_decision_t mtb_safety_evaluate(
         || decision.latch_safety_fault;
 
     return decision;
+}
+
+
+mtb_arm_result_t mtb_safety_evaluate_arm(
+    const mtb_safety_input_t *input,
+    uint64_t now_ms,
+    uint32_t heartbeat_timeout_ms,
+    uint32_t overcurrent_trip_ma,
+    int16_t overtemperature_trip_centi_c,
+    bool esc_driver_ready,
+    uint32_t nonce,
+    uint32_t last_arm_nonce
+) {
+    mtb_safety_decision_t safety;
+
+    if (input == NULL || nonce == 0u) {
+        return MTB_ARM_RESULT_INVALID;
+    }
+    if (nonce == last_arm_nonce) {
+        return MTB_ARM_RESULT_REPLAY;
+    }
+    if (!input->host_connected) {
+        return MTB_ARM_RESULT_HOST_DISCONNECTED;
+    }
+
+    safety = mtb_safety_evaluate(
+        input,
+        now_ms,
+        heartbeat_timeout_ms,
+        overcurrent_trip_ma,
+        overtemperature_trip_centi_c
+    );
+    if (safety.inhibit_output) {
+        return MTB_ARM_RESULT_SAFETY_INHIBIT;
+    }
+    if (!esc_driver_ready) {
+        return MTB_ARM_RESULT_OUTPUT_DISABLED;
+    }
+    return MTB_ARM_RESULT_OK;
 }
