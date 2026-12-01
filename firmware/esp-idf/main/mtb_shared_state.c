@@ -398,6 +398,8 @@ void mtb_shared_state_set_esc_feedback(
         }
         state->value.actual_throttle_permille = actual_throttle_permille;
         state->value.esc_output_active = output_active;
+        state->value.esc_feedback_valid = true;
+        state->value.last_esc_feedback_ms = now_ms;
         xSemaphoreGive(state->mutex);
     }
 }
