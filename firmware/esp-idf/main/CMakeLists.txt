@@ -10,6 +10,7 @@ idf_component_register(
         "mtb_task_safety.c"
         "${MTB_PROTOCOL_DIR}/mtb_protocol.c"
         "${MTB_PROTOCOL_DIR}/mtb_messages.c"
+        "${MTB_PROTOCOL_DIR}/mtb_safety_policy.c"
     INCLUDE_DIRS
         "include"
         "${MTB_PROTOCOL_DIR}"
