@@ -7,6 +7,7 @@ const metricIds = {
 let connected = false;
 let controlEnabled = false;
 let connectedMode = "simulator";
+let lastSafetyMessage = null;
 let socket = null;
 const history = { labels: [], thrust: [], rpm: [], current: [] };
 
@@ -50,18 +51,26 @@ function setConnected(value, canControl = false, mode = "simulator", canStop = f
 }
 
 function renderTelemetry(data) {
+  const measurementsValid = data.measurements_valid !== false;
   for (const [id, key] of Object.entries(metricIds)) {
     const value = Number(data[key] ?? 0);
-    $(id).textContent = Number.isFinite(value) ? (id === "rpm" ? Math.round(value).toLocaleString("ru-RU") : value.toFixed(id === "actualThrottle" ? 1 : 2)) : "—";
+    $(id).textContent = !measurementsValid
+      ? "—"
+      : Number.isFinite(value)
+        ? (id === "rpm" ? Math.round(value).toLocaleString("ru-RU") : value.toFixed(id === "actualThrottle" ? 1 : 2))
+        : "—";
   }
   $("throttleValue").textContent = Math.round(data.commanded_throttle || 0) + "%";
   $("statePill").textContent = String(data.state || "unknown").toUpperCase();
   $("statePill").className = "state-pill " + (data.state === "running" ? "running" : ["error", "aborted"].includes(data.state) ? data.state : "");
-  if (data.emergency_stop && data.safety_message) logEvent(data.safety_message, "error");
+  if (data.safety_message && data.safety_message !== lastSafetyMessage) {
+    logEvent(data.safety_message, "error");
+  }
+  lastSafetyMessage = data.safety_message || null;
   history.labels.push(new Date(data.timestamp || Date.now()).toLocaleTimeString());
-  history.thrust.push(data.thrust_g || 0);
-  history.rpm.push((data.rpm || 0) / 100);
-  history.current.push(data.current_a || 0);
+  history.thrust.push(measurementsValid ? (data.thrust_g ?? 0) : null);
+  history.rpm.push(measurementsValid ? (data.rpm ?? 0) / 100 : null);
+  history.current.push(measurementsValid ? (data.current_a ?? 0) : null);
   if (history.labels.length > 120) Object.values(history).forEach(arr => arr.shift());
   chart.update("none");
 }
