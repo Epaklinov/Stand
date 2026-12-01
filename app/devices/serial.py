@@ -237,15 +237,14 @@ class SerialBench:
             await self._send(MSG_HELLO)
             await asyncio.wait_for(self._hello, timeout=HANDSHAKE_TIMEOUT_S)
             await asyncio.wait_for(self._first_telemetry.wait(), timeout=HANDSHAKE_TIMEOUT_S)
+            self.connected = True
+            self.state = self.latest.state
+            self.latest.connected = True
+            if self.capabilities & CAP_STOP:
+                await self._send(MSG_STOP)
         except Exception:
             await self.close()
             raise
-
-        self.connected = True
-        self.state = self.latest.state
-        self.latest.connected = True
-        if self.capabilities & CAP_STOP:
-            await self._send(MSG_STOP)
 
     async def close(self) -> None:
         self.connected = False
