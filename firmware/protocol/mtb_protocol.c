@@ -101,7 +101,7 @@ static size_t parser_process(
         size_t body_size;
         uint16_t length;
         uint8_t expected_crc;
-        mtb_packet_t packet;
+        mtb_packet_t packet = {0};
 
         while (marker + 1u < parser->used) {
             if (
