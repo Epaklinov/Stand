@@ -89,3 +89,8 @@ Two independent firmware paths check expiry:
 A lease timeout sets telemetry status bit 7 (`THROTTLE_LEASE_EXPIRED`), disarms the controller and zeros requested/actual throttle. A zero-throttle command does not create an active lease.
 
 The current ESP-IDF build still has no sensor, hardware interlock or ESC output backend. Therefore `SET_THROTTLE` remains rejected and SerialBench remains read-only. The lease policy is implemented and host-tested, but has not been exercised on hardware.
+
+
+## STOP acknowledgement and ESC feedback
+
+DISARM/STOP clears the requested setpoint and ARMED permission immediately. It does not fabricate an ESC-off feedback value: `actual_throttle_permille` and `esc_output_active` remain at their last reported values until task_esc reports the physical driver's resulting state. The serial task waits up to 500 ms for both feedback values to become zero/off before returning a successful STOP/DISARM ACK. On timeout it returns `STOP_TIMEOUT`, latches a safety fault and leaves the active-output telemetry visible. A new ARM is rejected while ESC output feedback is still active.
