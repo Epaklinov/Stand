@@ -39,9 +39,14 @@ class SimulatedBench:
         if not self.connected:
             raise RuntimeError("Контроллер не подключён")
         if self._emergency_stop:
-            raise RuntimeError("Команда отклонена: активна аварийная остановка")
+            raise RuntimeError(
+                "Команда отклонена: активна "
+                "аварийная остановка"
+            )
         if not 0 <= value <= 100:
-            raise ValueError("Газ должен находиться в диапазоне 0..100%")
+            raise ValueError(
+                "Газ должен находиться в диапазоне 0..100%"
+            )
         self.commanded_throttle = float(value)
         if self.state not in (BenchState.RUNNING, BenchState.STOPPING):
             self.state = BenchState.READY
@@ -56,10 +61,15 @@ class SimulatedBench:
 
     async def calibrate(self, known_grams: float) -> None:
         if known_grams <= 0:
-            raise ValueError("Эталонная масса должна быть больше нуля")
+            raise ValueError(
+                "Эталонная масса должна быть больше нуля"
+            )
         raw_thrust = self._raw_thrust(self.actual_throttle)
         if raw_thrust <= 1:
-            raise RuntimeError("Для калибровки симулятора установите газ выше 5%")
+            raise RuntimeError(
+                "Для калибровки симулятора "
+                "установите газ выше 5%"
+            )
         self._thrust_scale = known_grams / raw_thrust
 
     def set_emergency_stop(self, message: str) -> None:
@@ -77,7 +87,11 @@ class SimulatedBench:
         delta = self.commanded_throttle - self.actual_throttle
         self.actual_throttle += max(-max_delta, min(max_delta, delta))
 
-        thrust = max(0.0, self._raw_thrust(self.actual_throttle) * self._thrust_scale - self._tare_offset_g)
+        thrust = max(
+            0.0,
+            self._raw_thrust(self.actual_throttle) * self._thrust_scale
+            - self._tare_offset_g,
+        )
         voltage = max(19.0, 24.0 - 0.025 * self.actual_throttle)
         current = 0.18 + 0.0028 * self.actual_throttle**1.65 if self.actual_throttle > 0 else 0.08
         current = max(0.0, current + self._rng.uniform(-0.025, 0.025))
