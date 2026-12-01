@@ -64,6 +64,7 @@ static void test_throttle_lease_timeout_boundary(void) {
     mtb_safety_input_t input = safe_input();
     mtb_safety_decision_t decision;
 
+    input.last_host_heartbeat_ms = 11800u;
     input.throttle_lease_active = true;
     input.throttle_lease_deadline_ms = 12000u;
 
@@ -80,6 +81,7 @@ static void test_throttle_lease_timeout_boundary(void) {
 
 static void test_inactive_throttle_lease_does_not_expire(void) {
     mtb_safety_input_t input = safe_input();
+    input.last_host_heartbeat_ms = 50000u;
     input.throttle_lease_active = false;
     input.throttle_lease_deadline_ms = 1u;
 
