@@ -8,6 +8,7 @@ from app.devices.serial import (
     FLAG_ESTOP,
     HELLO_ACK_STRUCT,
     MSG_HELLO,
+    MSG_HEARTBEAT,
     MSG_TELEMETRY,
     TELEMETRY_STRUCT,
     SerialBench,
@@ -82,6 +83,7 @@ def test_serial_bench_handshake_and_read_only_mode(monkeypatch: pytest.MonkeyPat
             self.last_error = None
             self._queue: asyncio.Queue[Packet] = asyncio.Queue()
             self.stop_sent = False
+            self.heartbeat_count = 0
 
         async def open(self) -> None:
             self.connected = True
@@ -103,6 +105,8 @@ def test_serial_bench_handshake_and_read_only_mode(monkeypatch: pytest.MonkeyPat
                 )
             elif packet.message_type == 0x11:
                 self.stop_sent = True
+            elif packet.message_type == MSG_HEARTBEAT:
+                self.heartbeat_count += 1
 
         async def receive(self, timeout: float) -> Packet:
             return await asyncio.wait_for(self._queue.get(), timeout=timeout)
@@ -121,6 +125,8 @@ def test_serial_bench_handshake_and_read_only_mode(monkeypatch: pytest.MonkeyPat
         assert device.latest.voltage_v == pytest.approx(24.0)
         assert device.transport.stop_sent is True
         assert device.stop_enabled is True
+        await asyncio.sleep(0.55)
+        assert device.transport.heartbeat_count >= 1
 
         telemetry = await device.read_telemetry()
         assert telemetry.connected is True
