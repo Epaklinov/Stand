@@ -18,6 +18,14 @@ _Static_assert(MTB_ARM_RESULT_ALREADY_ARMED == MTB_COMMAND_RESULT_ALREADY_ARMED,
 #define OVERCURRENT_TRIP_MA 30000u
 #define OVERTEMPERATURE_TRIP_CENTI_C 8000
 
+_Static_assert(MTB_COMMAND_RESULT_OK == 0u, "throttle OK result mismatch");
+_Static_assert(MTB_COMMAND_RESULT_INVALID == 1u, "throttle INVALID result mismatch");
+_Static_assert(MTB_COMMAND_RESULT_NOT_ARMED == 2u, "throttle NOT_ARMED result mismatch");
+_Static_assert(MTB_COMMAND_RESULT_SAFETY_INHIBIT == 3u, "throttle safety result mismatch");
+_Static_assert(MTB_COMMAND_RESULT_OUTPUT_DISABLED == 4u, "throttle output result mismatch");
+_Static_assert(MTB_COMMAND_RESULT_REPLAY == 5u, "throttle replay result mismatch");
+_Static_assert(MTB_COMMAND_RESULT_HOST_DISCONNECTED == 6u, "throttle host result mismatch");
+
 static mtb_safety_input_t safe_input(void) {
     mtb_safety_input_t input = {0};
     input.host_connected = true;
@@ -50,6 +58,34 @@ static void test_heartbeat_timeout_boundary(void) {
     assert(decision.host_heartbeat_timeout);
     assert(decision.latch_safety_fault);
     assert(decision.inhibit_output);
+}
+
+static void test_throttle_lease_timeout_boundary(void) {
+    mtb_safety_input_t input = safe_input();
+    mtb_safety_decision_t decision;
+
+    input.throttle_lease_active = true;
+    input.throttle_lease_deadline_ms = 12000u;
+
+    decision = evaluate(&input, 11999u);
+    assert(!decision.throttle_lease_timeout);
+    assert(!decision.latch_safety_fault);
+    assert(!decision.inhibit_output);
+
+    decision = evaluate(&input, 12000u);
+    assert(decision.throttle_lease_timeout);
+    assert(decision.latch_safety_fault);
+    assert(decision.inhibit_output);
+}
+
+static void test_inactive_throttle_lease_does_not_expire(void) {
+    mtb_safety_input_t input = safe_input();
+    input.throttle_lease_active = false;
+    input.throttle_lease_deadline_ms = 1u;
+
+    const mtb_safety_decision_t decision = evaluate(&input, 50000u);
+    assert(!decision.throttle_lease_timeout);
+    assert(!decision.latch_safety_fault);
 }
 
 static void test_clock_regression_does_not_underflow(void) {
@@ -212,6 +248,75 @@ static void test_arm_policy_requires_all_interlocks(void) {
     ) == MTB_ARM_RESULT_INVALID);
 }
 
+static void test_throttle_command_policy(void) {
+    mtb_safety_input_t input = safe_input();
+    mtb_throttle_command_t command = {
+        .command_id = 10u,
+        .throttle_permille = 500u,
+        .lease_ms = 250u,
+    };
+
+    assert(mtb_safety_evaluate_throttle(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, true, &command, 9u, true
+    ) == MTB_COMMAND_RESULT_OK);
+
+    assert(mtb_safety_evaluate_throttle(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, false, true, &command, 9u, true
+    ) == MTB_COMMAND_RESULT_NOT_ARMED);
+
+    assert(mtb_safety_evaluate_throttle(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, false, &command, 9u, true
+    ) == MTB_COMMAND_RESULT_OUTPUT_DISABLED);
+
+    assert(mtb_safety_evaluate_throttle(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, true, &command, 10u, true
+    ) == MTB_COMMAND_RESULT_REPLAY);
+
+    /* uint16 command ID wraparound is forward progress. */
+    command.command_id = 0u;
+    assert(mtb_safety_evaluate_throttle(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, true, &command, 65535u, true
+    ) == MTB_COMMAND_RESULT_OK);
+
+    input.sensor_fault = true;
+    assert(mtb_safety_evaluate_throttle(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, true, &command, 65535u, true
+    ) == MTB_COMMAND_RESULT_SAFETY_INHIBIT);
+
+    input = safe_input();
+    input.throttle_lease_active = true;
+    input.throttle_lease_deadline_ms = 10500u;
+    assert(mtb_safety_evaluate_throttle(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, true, &command, 65535u, true
+    ) == MTB_COMMAND_RESULT_SAFETY_INHIBIT);
+
+    input = safe_input();
+    input.host_connected = false;
+    assert(mtb_safety_evaluate_throttle(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, true, &command, 65535u, true
+    ) == MTB_COMMAND_RESULT_HOST_DISCONNECTED);
+
+    input = safe_input();
+    command.lease_ms = 49u;
+    assert(mtb_safety_evaluate_throttle(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, true, &command, 65535u, true
+    ) == MTB_COMMAND_RESULT_INVALID);
+
+    assert(mtb_safety_evaluate_throttle(
+        NULL, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, true, &command, 0u, false
+    ) == MTB_COMMAND_RESULT_INVALID);
+}
+
 static void test_null_input_fails_closed(void) {
     const mtb_safety_decision_t decision = mtb_safety_evaluate(
         NULL,
@@ -226,6 +331,8 @@ static void test_null_input_fails_closed(void) {
 
 int main(void) {
     test_heartbeat_timeout_boundary();
+    test_throttle_lease_timeout_boundary();
+    test_inactive_throttle_lease_does_not_expire();
     test_clock_regression_does_not_underflow();
     test_overcurrent_trip_boundary();
     test_overtemperature_trip_boundary();
@@ -235,6 +342,7 @@ int main(void) {
     test_latched_fault_cannot_be_cleared_by_healthy_inputs();
     test_estop_latches_fault();
     test_arm_policy_requires_all_interlocks();
+    test_throttle_command_policy();
     test_null_input_fails_closed();
     puts("firmware safety policy tests: OK");
     return 0;
