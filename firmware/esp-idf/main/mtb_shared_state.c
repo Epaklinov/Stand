@@ -116,7 +116,13 @@ uint8_t mtb_shared_state_apply_throttle_command(
     }
 
     input.host_connected = state->value.host_connected;
-    input.sensor_fault = state->value.sensor_fault;
+    const bool sensor_feedback_fresh = mtb_safety_sensor_feedback_is_fresh(
+        state->value.sensor_feedback_valid,
+        now_ms,
+        state->value.last_sensor_sample_ms,
+        MTB_SENSOR_FEEDBACK_MAX_AGE_MS
+    );
+    input.sensor_fault = state->value.sensor_fault || !sensor_feedback_fresh;
     input.hardware_estop_active = state->value.hardware_estop_active;
     input.hardware_interlock_configured = state->value.hardware_interlock_configured;
     input.communication_fault = state->value.communication_fault;
@@ -358,6 +364,7 @@ void mtb_shared_state_inhibit_output(mtb_shared_state_t *state) {
 
 void mtb_shared_state_publish_sensors(
     mtb_shared_state_t *state,
+    uint64_t now_ms,
     const mtb_sensor_sample_t *sample
 ) {
     if (state == NULL || sample == NULL || state->mutex == NULL) {
@@ -365,6 +372,8 @@ void mtb_shared_state_publish_sensors(
     }
     if (xSemaphoreTake(state->mutex, portMAX_DELAY) == pdTRUE) {
         state->value.sensor_fault = sample->sensor_fault;
+        state->value.sensor_feedback_valid = !sample->sensor_fault;
+        state->value.last_sensor_sample_ms = now_ms;
         state->value.thrust_mg = sample->thrust_mg;
         state->value.rpm = sample->rpm;
         state->value.bus_mv = sample->bus_mv;
