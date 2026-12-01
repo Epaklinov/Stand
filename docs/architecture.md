@@ -97,3 +97,8 @@ DISARM/STOP clears the requested setpoint and ARMED permission immediately. It d
 
 
 ESC feedback is considered usable only after at least one report from `task_esc`. Shared state records `esc_feedback_valid` and monotonic `last_esc_feedback_ms`. ARM is denied until feedback is valid, no older than 100 ms, and confirms zero actual throttle with output inactive. STOP/DISARM waits for the same fresh feedback condition (up to 500 ms); initial zero-initialized RAM values are not accepted as proof of output-off.
+
+
+## Sensor sample freshness watchdog
+
+The shared state records whether a sensor sample is valid and the monotonic time at which it was published. The sensor task targets a 50 ms cycle; samples older than 150 ms, invalid samples, and timestamps observed after a monotonic-clock regression are treated as sensor faults. The safety task applies this condition continuously, and ARM/SET_THROTTLE admission repeats the same freshness check under the shared-state mutex so a stale sample cannot slip through between safety cycles. Native C tests cover the invalid, clock-regression, boundary and stale cases. This is a software-side guard only; the physical sensor backends remain disabled until wiring and calibration are verified.
