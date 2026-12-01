@@ -57,3 +57,8 @@ firmware/esp-idf — ESP-IDF 5.x проект с задачами task_serial, t
 task_serial обрабатывает HELLO, HEARTBEAT, STOP и отправляет 32-байтовую TELEMETRY каждые 50 мс. Потеря heartbeat более 2 секунд сбрасывает уставку в ноль. task_sensors пока публикует нулевые недостоверные значения с SENSOR_FAULT. Аппаратный interlock отмечен как unconfigured. task_esc не инициализирует PWM и держит фактический выход выключенным. Команды SET_THROTTLE/TARE/CALIBRATE отклоняются.
 
 См. docs/hardware-review.md для разбора загруженного PCB.zip и firmware/esp-idf/README.md для сборки.
+
+
+## Safety policy and native tests
+
+Пороговые условия вынесены в чистую C-функцию firmware/protocol/mtb_safety_policy.c, используемую FreeRTOS-задачей. Она проверяет heartbeat 1.5 с, ток >30 А, температуру >80 °C, наличие sensor fault и конфигурацию аппаратного interlock. Native-тесты проверяют границы и fail-closed поведение без ESP-IDF. Это тестирует программные правила, но не реальное время реакции GPIO/силового отключения.
