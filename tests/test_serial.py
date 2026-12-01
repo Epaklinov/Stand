@@ -131,7 +131,7 @@ def test_serial_bench_handshake_and_read_only_mode(monkeypatch: pytest.MonkeyPat
         await device.close()
         assert device.connected is False
 
-    asyncio.run(scenario)
+    asyncio.run(scenario())
 
 
 
