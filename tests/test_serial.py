@@ -119,11 +119,13 @@ def test_serial_bench_handshake_and_read_only_mode(monkeypatch: pytest.MonkeyPat
         assert device.control_enabled is False
         assert device.latest.voltage_v == pytest.approx(24.0)
         assert device.transport.stop_sent is True
+        assert device.stop_enabled is True
 
         telemetry = await device.read_telemetry()
         assert telemetry.connected is True
         assert telemetry.device_mode == "serial"
         assert telemetry.control_enabled is False
+        assert telemetry.stop_enabled is True
 
         with pytest.raises(RuntimeError, match="заблокировано"):
             await device.set_throttle(25)
