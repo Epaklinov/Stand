@@ -28,7 +28,7 @@ function logEvent(message, kind = "") {
   while ($("eventLog").children.length > 12) $("eventLog").lastElementChild.remove();
 }
 
-function setConnected(value, canControl = false, mode = "simulator") {
+function setConnected(value, canControl = false, mode = "simulator", canStop = false) {
   connected = Boolean(value);
   controlEnabled = Boolean(canControl);
   connectedMode = mode || "simulator";
@@ -40,7 +40,7 @@ function setConnected(value, canControl = false, mode = "simulator") {
   $("connectBtn").textContent = connected ? "Отключить устройство" : "Подключить устройство";
   ["throttleSlider", "applyThrottle", "testMode", "startTest", "tareBtn", "calibrateBtn"]
     .forEach(id => $(id).disabled = !connected || !controlEnabled);
-  $("stopBtn").disabled = !connected;
+  $("stopBtn").disabled = !connected || !canStop;
   $("deviceMode").disabled = connected;
   $("serialPort").disabled = connected;
   $("refreshPorts").disabled = connected;
@@ -85,7 +85,7 @@ function openSocket() {
     const message = JSON.parse(event.data);
     if (message.event === "connected") {
       const status = message.data;
-      setConnected(Boolean(status.connected), Boolean(status.control_enabled), status.device || "simulator");
+      setConnected(Boolean(status.connected), Boolean(status.control_enabled), status.device || "simulator", Boolean(status.stop_enabled));
       if (status.telemetry) renderTelemetry(status.telemetry);
     } else if (message.event === "telemetry") {
       renderTelemetry(message.data);
@@ -168,7 +168,7 @@ $("connectBtn").addEventListener("click", async () => {
     const mode = $("deviceMode").value;
     const body = { mode, port: mode === "serial" ? $("serialPort").value : null };
     const status = await api("/connect", body);
-    setConnected(true, Boolean(status.control_enabled), status.device);
+    setConnected(true, Boolean(status.control_enabled), status.device, Boolean(status.stop_enabled));
     openSocket();
     logEvent(mode === "serial"
       ? `ESP32-S3 подключён: ${body.port} (read-only)`
