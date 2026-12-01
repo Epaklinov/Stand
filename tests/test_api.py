@@ -76,3 +76,33 @@ def test_linear_and_step_profiles_complete() -> None:
                 break
             time.sleep(0.05)
         assert status["state"] == "completed"
+
+
+def test_reconnect_does_not_reset_active_manual_session() -> None:
+    with TestClient(app) as client:
+        assert client.post("/connect").status_code == 200
+        started = client.post("/test/start", json={"mode": "manual"})
+        assert started.status_code == 200
+        test_id = started.json()["active_test_id"]
+
+        reconnected = client.post("/connect")
+        assert reconnected.status_code == 200
+        assert reconnected.json()["active_test_id"] == test_id
+        assert reconnected.json()["state"] == "running"
+
+
+def test_manual_throttle_is_locked_during_linear_profile() -> None:
+    with TestClient(app) as client:
+        assert client.post("/connect").status_code == 200
+        started = client.post(
+            "/test/start",
+            json={
+                "mode": "linear",
+                "duration_seconds": 2,
+                "target_throttle_percent": 30,
+            },
+        )
+        assert started.status_code == 200
+        blocked = client.post("/throttle", json={"value": 90})
+        assert blocked.status_code == 409
+        client.post("/test/abort")
