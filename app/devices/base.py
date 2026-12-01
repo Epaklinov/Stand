@@ -2,10 +2,15 @@ from __future__ import annotations
 
 from typing import Protocol
 
-from app.models import Telemetry
+from app.models import BenchState, Telemetry
 
 
 class BenchDevice(Protocol):
+    mode: str
+    control_enabled: bool
+    connected: bool
+    state: BenchState
+
     async def connect(self) -> None: ...
     async def close(self) -> None: ...
     async def set_throttle(self, value: float) -> None: ...
