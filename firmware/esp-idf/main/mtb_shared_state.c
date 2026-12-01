@@ -200,6 +200,7 @@ uint8_t mtb_shared_state_try_arm(
     bool esc_driver_ready
 ) {
     mtb_safety_input_t input;
+    mtb_safety_decision_t safety;
     mtb_arm_result_t result;
 
     if (state == NULL || state->mutex == NULL) {
@@ -221,16 +222,36 @@ uint8_t mtb_shared_state_try_arm(
     input.current_ma = state->value.current_ma;
     input.temperature_centi_c = state->value.temperature_centi_c;
 
-    result = mtb_safety_evaluate_arm(
+    safety = mtb_safety_evaluate(
         &input,
         now_ms,
         heartbeat_timeout_ms,
         overcurrent_trip_ma,
-        overtemperature_trip_centi_c,
-        esc_driver_ready,
-        nonce,
-        state->value.last_arm_nonce
+        overtemperature_trip_centi_c
     );
+    if (safety.throttle_lease_timeout) {
+        state->value.throttle_lease_active = false;
+        state->value.throttle_lease_deadline_ms = 0u;
+        state->value.throttle_lease_expired = true;
+        state->value.safety_latched = true;
+        state->value.armed = false;
+        state->value.requested_throttle_permille = 0u;
+        state->value.actual_throttle_permille = 0u;
+        state->value.esc_output_active = false;
+        result = MTB_ARM_RESULT_SAFETY_INHIBIT;
+    } else {
+        result = mtb_safety_evaluate_arm(
+            &input,
+            now_ms,
+            heartbeat_timeout_ms,
+            overcurrent_trip_ma,
+            overtemperature_trip_centi_c,
+            esc_driver_ready,
+            nonce,
+            state->value.last_arm_nonce
+        );
+    }
+
     if (result == MTB_ARM_RESULT_OK) {
         if (state->value.armed) {
             xSemaphoreGive(state->mutex);
