@@ -229,6 +229,7 @@ class SerialBench:
         self._last_telemetry_at = 0.0
         self._sequence = 0
         self._last_rx_sequence: int | None = None
+        self._last_uptime_ms: int | None = None
         self._stale_packets = 0
 
     async def connect(self) -> None:
@@ -236,6 +237,7 @@ class SerialBench:
             return
         # The MCU may reboot and restart its uint16 sequence after USB reconnect.
         self._last_rx_sequence = None
+        self._last_uptime_ms = None
         self._stale_packets = 0
         self.firmware_version = None
         self.capabilities = 0
@@ -317,6 +319,22 @@ class SerialBench:
         self._last_rx_sequence = sequence
         return True
 
+    def _accept_packet_sequence(self, packet: Packet) -> bool:
+        # HELLO_ACK starts a fresh device session. Its sequence may restart too.
+        if packet.message_type == MSG_HELLO_ACK and self._hello and not self._hello.done():
+            self._last_rx_sequence = None
+            self._last_uptime_ms = None
+
+        # A lower MCU uptime indicates reboot (or uint32 uptime wrap), so restart
+        # the RX sequence window before validating this telemetry packet.
+        if packet.message_type == MSG_TELEMETRY and len(packet.payload) == TELEMETRY_STRUCT.size:
+            uptime_ms = TELEMETRY_STRUCT.unpack_from(packet.payload)[0]
+            if self._last_uptime_ms is not None and uptime_ms < self._last_uptime_ms:
+                self._last_rx_sequence = None
+                self._last_uptime_ms = None
+
+        return self._accept_rx_sequence(packet.sequence)
+
     async def _send(self, message_type: int, payload: bytes = b"") -> None:
         self._sequence = (self._sequence + 1) & 0xFFFF
         await self.transport.send(Packet(message_type, self._sequence, payload))
@@ -336,7 +354,7 @@ class SerialBench:
                         f"Версия протокола устройства {packet.version}, "
                         f"ожидалась {PROTOCOL_VERSION}"
                     )
-                if not self._accept_rx_sequence(packet.sequence):
+                if not self._accept_packet_sequence(packet):
                     self._stale_packets += 1
                     continue
                 if packet.message_type == MSG_HELLO_ACK:
@@ -351,6 +369,7 @@ class SerialBench:
                         self._hello.set_result(None)
                 elif packet.message_type == MSG_TELEMETRY:
                     self.latest = decode_telemetry(packet)
+                    self._last_uptime_ms = TELEMETRY_STRUCT.unpack_from(packet.payload)[0]
                     self._last_telemetry_at = time.monotonic()
                     self._first_telemetry.set()
                 elif packet.message_type == MSG_ERROR:
