@@ -2,6 +2,7 @@
 
 #include <string.h>
 
+#include "esp_timer.h"
 #include "mtb_safety_policy.h"
 
 esp_err_t mtb_shared_state_init(mtb_shared_state_t *state) {
@@ -115,6 +116,9 @@ uint8_t mtb_shared_state_apply_throttle_command(
         return MTB_COMMAND_RESULT_SAFETY_INHIBIT;
     }
 
+    /* Use a timestamp captured under the mutex to avoid racing newer feedback. */
+    now_ms = (uint64_t)(esp_timer_get_time() / 1000);
+
     input.host_connected = state->value.host_connected;
     const bool sensor_feedback_fresh = mtb_safety_sensor_feedback_is_fresh(
         state->value.sensor_feedback_valid,
@@ -221,6 +225,9 @@ uint8_t mtb_shared_state_try_arm(
     if (xSemaphoreTake(state->mutex, portMAX_DELAY) != pdTRUE) {
         return MTB_COMMAND_RESULT_SAFETY_INHIBIT;
     }
+
+    /* Use a timestamp captured under the mutex to avoid racing newer feedback. */
+    now_ms = (uint64_t)(esp_timer_get_time() / 1000);
 
     input.host_connected = state->value.host_connected;
     const bool sensor_feedback_fresh = mtb_safety_sensor_feedback_is_fresh(
