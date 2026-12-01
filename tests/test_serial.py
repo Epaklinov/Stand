@@ -5,8 +5,8 @@ import pytest
 from app.devices.serial import (
     CAP_STOP,
     CAP_TELEMETRY,
-    FLAG_ESTOP,
     FLAG_ESC_OUTPUT_ACTIVE,
+    FLAG_ESTOP,
     HELLO_ACK_STRUCT,
     MSG_HEARTBEAT,
     MSG_HELLO,
