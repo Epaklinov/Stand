@@ -8,7 +8,8 @@ from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.config import PROJECT_ROOT
-from app.models import CalibrationRequest, TestStartRequest, ThrottleRequest
+from app.devices.serial import serial_ports
+from app.models import CalibrationRequest, ConnectRequest, TestStartRequest, ThrottleRequest
 from app.services.runtime import BenchRuntime
 
 
@@ -46,10 +47,23 @@ async def health() -> dict:
     return {"ok": True, "service": "motor-test-bench", "version": app.version}
 
 
+@app.get("/ports")
+async def ports() -> dict:
+    return serial_ports()
+
+
 @app.post("/connect")
-async def connect() -> dict:
+async def connect(request: ConnectRequest = ConnectRequest()) -> dict:
     try:
-        return await get_runtime().connect()
+        return await get_runtime().connect(mode=request.mode, port=request.port)
+    except Exception as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@app.post("/disconnect")
+async def disconnect() -> dict:
+    try:
+        return await get_runtime().disconnect()
     except Exception as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
