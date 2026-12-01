@@ -18,6 +18,7 @@ void mtb_task_safety(void *argument) {
     bool interlock_reported = false;
     bool overcurrent_reported = false;
     bool overtemperature_reported = false;
+    bool throttle_lease_reported = false;
 
     ESP_ERROR_CHECK(esp_task_wdt_add(NULL));
 
@@ -36,6 +37,8 @@ void mtb_task_safety(void *argument) {
         input.communication_fault = snapshot.communication_fault;
         input.safety_latched = snapshot.safety_latched;
         input.last_host_heartbeat_ms = snapshot.last_host_heartbeat_ms;
+        input.throttle_lease_active = snapshot.throttle_lease_active;
+        input.throttle_lease_deadline_ms = snapshot.throttle_lease_deadline_ms;
         input.current_ma = snapshot.current_ma;
         input.temperature_centi_c = snapshot.temperature_centi_c;
 
@@ -55,6 +58,16 @@ void mtb_task_safety(void *argument) {
             }
         } else {
             timeout_reported = false;
+        }
+
+        if (decision.throttle_lease_timeout) {
+            mtb_shared_state_on_throttle_lease_timeout(state);
+            if (!throttle_lease_reported) {
+                ESP_LOGE(TAG, "Throttle command lease expired; controller disarmed and output inhibited");
+                throttle_lease_reported = true;
+            }
+        } else {
+            throttle_lease_reported = false;
         }
 
         if (decision.overcurrent_trip) {
