@@ -45,6 +45,17 @@ class TestStartRequest(BaseModel):
         return self
 
 
+class ConnectRequest(BaseModel):
+    mode: Literal["simulator", "serial"] = "simulator"
+    port: str | None = None
+
+    @model_validator(mode="after")
+    def validate_port(self) -> ConnectRequest:
+        if self.mode == "serial" and not self.port:
+            raise ValueError("Для Serial-подключения необходимо выбрать COM-порт")
+        return self
+
+
 class ThrottleRequest(BaseModel):
     value: float = Field(ge=0, le=100)
 
@@ -70,6 +81,8 @@ class Telemetry(BaseModel):
     hx711_raw: int = 0
     emergency_stop: bool = False
     safety_message: str | None = None
+    device_mode: Literal["simulator", "serial"] = "simulator"
+    control_enabled: bool = False
 
 
 class StatusResponse(BaseModel):
@@ -79,3 +92,5 @@ class StatusResponse(BaseModel):
     telemetry: Telemetry
     active_test_id: str | None = None
     last_error: str | None = None
+    control_enabled: bool = False
+    port: str | None = None
