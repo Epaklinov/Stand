@@ -76,3 +76,16 @@ Firmware tracks an explicit `armed` state separately from requested and actual t
 - TELEMETRY status bit 6 reports ARMED. The operator UI distinguishes SIMULATED mode from the real controller's ARMED/DISARMED state.
 
 The current ESP-IDF build intentionally has `MTB_ESC_OUTPUT_IMPLEMENTED=0`, `MTB_SENSOR_BACKEND_IMPLEMENTED=0` and `MTB_HARDWARE_ESTOP_IMPLEMENTED=0`. It therefore never advertises `CAP_ARM`/`CAP_THROTTLE`; ARM is rejected by the fail-closed checks. SET_THROTTLE is decoded and receives NOT_ARMED or OUTPUT_DISABLED with accepted setpoint 0. No PC-side real Serial control command is enabled.
+
+
+## Throttle lease watchdog
+
+The draft `SET_THROTTLE` command now carries a bounded 50–250 ms lease. The portable C safety policy checks the active lease deadline and latches a timeout when `now_ms >= lease_deadline_ms`. The shared controller state records the last accepted uint16 command ID, accepts only forward progress (including wraparound), and stores the lease deadline with the requested throttle under its mutex.
+
+Two independent firmware paths check expiry:
+- `task_safety` evaluates the lease every safety cycle and latches a fault.
+- `task_esc` passes monotonic time into the shared ESC feedback guard, which also disarms and zeros output immediately when the deadline has elapsed.
+
+A lease timeout sets telemetry status bit 7 (`THROTTLE_LEASE_EXPIRED`), disarms the controller and zeros requested/actual throttle. A zero-throttle command does not create an active lease.
+
+The current ESP-IDF build still has no sensor, hardware interlock or ESC output backend. Therefore `SET_THROTTLE` remains rejected and SerialBench remains read-only. The lease policy is implemented and host-tested, but has not been exercised on hardware.
