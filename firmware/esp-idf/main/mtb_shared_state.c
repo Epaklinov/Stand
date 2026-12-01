@@ -74,6 +74,7 @@ void mtb_shared_state_on_link_timeout(mtb_shared_state_t *state) {
     if (xSemaphoreTake(state->mutex, portMAX_DELAY) == pdTRUE) {
         state->value.host_connected = false;
         state->value.communication_fault = true;
+        state->value.safety_latched = true;
         state->value.requested_throttle_permille = 0u;
         state->value.actual_throttle_permille = 0u;
         state->value.esc_output_active = false;
