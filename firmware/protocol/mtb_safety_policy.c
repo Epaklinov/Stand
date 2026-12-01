@@ -1,5 +1,7 @@
 #include "mtb_safety_policy.h"
 
+#include <stddef.h>
+
 mtb_safety_decision_t mtb_safety_evaluate(
     const mtb_safety_input_t *input,
     uint64_t now_ms,
