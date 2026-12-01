@@ -145,10 +145,12 @@ static bool wait_for_esc_output_off(mtb_shared_state_t *shared) {
     while (elapsed_ms < MTB_STOP_CONFIRM_TIMEOUT_MS) {
         mtb_shared_state_snapshot(shared, &snapshot);
         const uint64_t current_ms = now_ms();
-        const bool feedback_fresh =
-            snapshot.esc_feedback_valid
-            && current_ms >= snapshot.last_esc_feedback_ms
-            && (current_ms - snapshot.last_esc_feedback_ms) <= 100u;
+        const bool feedback_fresh = mtb_safety_esc_feedback_is_fresh(
+            snapshot.esc_feedback_valid,
+            current_ms,
+            snapshot.last_esc_feedback_ms,
+            MTB_ESC_FEEDBACK_MAX_AGE_MS
+        );
         if (
             feedback_fresh
             && !snapshot.esc_output_active
@@ -162,9 +164,12 @@ static bool wait_for_esc_output_off(mtb_shared_state_t *shared) {
 
     mtb_shared_state_snapshot(shared, &snapshot);
     const uint64_t current_ms = now_ms();
-    return snapshot.esc_feedback_valid
-        && current_ms >= snapshot.last_esc_feedback_ms
-        && (current_ms - snapshot.last_esc_feedback_ms) <= 100u
+    return mtb_safety_esc_feedback_is_fresh(
+        snapshot.esc_feedback_valid,
+        current_ms,
+        snapshot.last_esc_feedback_ms,
+        MTB_ESC_FEEDBACK_MAX_AGE_MS
+    )
         && !snapshot.esc_output_active
         && snapshot.actual_throttle_permille == 0u;
 }
