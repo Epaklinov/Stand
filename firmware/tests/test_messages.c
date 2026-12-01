@@ -4,6 +4,48 @@
 #include <stdio.h>
 #include <string.h>
 
+static void test_throttle_command_decode_matches_python_golden_vector(void) {
+    const uint8_t golden[MTB_THROTTLE_COMMAND_PAYLOAD_SIZE] = {
+        0x34u, 0x12u, 0xEEu, 0x02u, 0xFAu, 0x00u
+    };
+    mtb_throttle_command_t command = {0};
+
+    assert(mtb_decode_throttle_command(golden, sizeof(golden), &command));
+    assert(command.command_id == 0x1234u);
+    assert(command.throttle_permille == 750u);
+    assert(command.lease_ms == 250u);
+
+    assert(!mtb_decode_throttle_command(golden, 5u, &command));
+
+    uint8_t invalid_target[MTB_THROTTLE_COMMAND_PAYLOAD_SIZE] = {
+        0x01u, 0x00u, 0xE9u, 0x03u, 0xFAu, 0x00u
+    };
+    assert(!mtb_decode_throttle_command(
+        invalid_target, sizeof(invalid_target), &command
+    ));
+
+    uint8_t invalid_lease[MTB_THROTTLE_COMMAND_PAYLOAD_SIZE] = {
+        0x01u, 0x00u, 0xF4u, 0x01u, 0x31u, 0x00u
+    };
+    assert(!mtb_decode_throttle_command(
+        invalid_lease, sizeof(invalid_lease), &command
+    ));
+}
+
+static void test_status_ack_encoding(void) {
+    const mtb_status_ack_t ack = {
+        .command_id = 0x1234u,
+        .result_code = 0u,
+        .status_flags = 0x03u,
+        .accepted_permille = 750u,
+    };
+    uint8_t payload[MTB_STATUS_ACK_PAYLOAD_SIZE] = {0};
+
+    assert(mtb_encode_status_ack_payload(&ack, payload, sizeof(payload)));
+    assert(memcmp(payload, (uint8_t[]){0x34u, 0x12u, 0u, 3u, 0xEEu, 0x02u}, 6u) == 0);
+    assert(!mtb_encode_status_ack_payload(&ack, payload, 5u));
+}
+
 static void test_hello_ack_encoding(void) {
     uint8_t payload[MTB_HELLO_ACK_PAYLOAD_SIZE] = {0};
 
@@ -50,6 +92,8 @@ static void test_telemetry_payload_matches_wire_contract(void) {
 int main(void) {
     test_hello_ack_encoding();
     test_telemetry_payload_matches_wire_contract();
+    test_throttle_command_decode_matches_python_golden_vector();
+    test_status_ack_encoding();
     puts("firmware message payload tests: OK");
     return 0;
 }
