@@ -13,9 +13,11 @@ BAUDRATE = 230400
 READ_TIMEOUT_S = 0.1
 HANDSHAKE_TIMEOUT_S = 2.0
 TELEMETRY_TIMEOUT_S = 1.5
+HEARTBEAT_INTERVAL_S = 0.5
 
 MSG_HELLO = 0x01
 MSG_HELLO_ACK = 0x02
+MSG_HEARTBEAT = 0x03
 MSG_STOP = 0x11
 MSG_TELEMETRY = 0x30
 MSG_ERROR = 0x7F
@@ -224,6 +226,7 @@ class SerialBench:
         self.firmware_version: tuple[int, int] | None = None
         self.capabilities = 0
         self._consumer_task: asyncio.Task[None] | None = None
+        self._heartbeat_task: asyncio.Task[None] | None = None
         self._hello: asyncio.Future[None] | None = None
         self._first_telemetry = asyncio.Event()
         self._last_telemetry_at = 0.0
@@ -259,6 +262,9 @@ class SerialBench:
             self.latest.connected = True
             if self.capabilities & CAP_STOP:
                 await self._send(MSG_STOP)
+            self._heartbeat_task = asyncio.create_task(
+                self._heartbeat_loop(), name="serial-host-heartbeat"
+            )
         except Exception:
             await self.close()
             raise
@@ -266,6 +272,14 @@ class SerialBench:
     async def close(self) -> None:
         self.connected = False
         self.state = BenchState.DISCONNECTED
+        heartbeat_task = self._heartbeat_task
+        self._heartbeat_task = None
+        if heartbeat_task is not None and heartbeat_task is not asyncio.current_task():
+            heartbeat_task.cancel()
+            try:
+                await heartbeat_task
+            except asyncio.CancelledError:
+                pass
         await self.transport.close()
         task = self._consumer_task
         self._consumer_task = None
@@ -334,6 +348,18 @@ class SerialBench:
                 self._last_uptime_ms = None
 
         return self._accept_rx_sequence(packet.sequence)
+
+    async def _heartbeat_loop(self) -> None:
+        try:
+            while self.connected and self.transport.connected:
+                await self._send(MSG_HEARTBEAT)
+                await asyncio.sleep(HEARTBEAT_INTERVAL_S)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:  # noqa: BLE001 - surfaced through status/telemetry
+            self.transport.last_error = str(exc)
+            self.connected = False
+            self.state = BenchState.ERROR
 
     async def _send(self, message_type: int, payload: bytes = b"") -> None:
         self._sequence = (self._sequence + 1) & 0xFFFF
