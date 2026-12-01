@@ -45,7 +45,7 @@
 
 ## USB Serial: текущие ограничения
 
-Serial adapter использует 230400 baud, 8N1 и draft protocol v1 из `docs/protocol.md`. Веб-интерфейс умеет перечислять порты, открыть соединение, проверить HELLO/HELLO_ACK и принимать телеметрию. Serial-режим пока только для чтения: throttle, tare, calibration и автоматические сценарии на реальном устройстве заблокированы до согласования payload с прошивкой и аппаратных испытаний. Команда STOP отправляется только если устройство объявило соответствующую capability. Аппаратный E-Stop обязателен независимо от ПК и UART.
+Serial adapter использует 230400 baud, 8N1 и draft protocol v1 из `docs/protocol.md`. Веб-интерфейс умеет перечислять порты, открыть соединение, проверить HELLO/HELLO_ACK и принимать телеметрию. Serial-режим пока только для чтения: throttle, tare, calibration и автоматические сценарии на реальном устройстве заблокированы до согласования payload с прошивкой и аппаратных испытаний. Телеметрия с SENSOR_FAULT отмечается `measurements_valid=false`: UI не рисует её как измеренные нули, а CSV сохраняет признак валидности. Команда STOP отправляется только если устройство объявило соответствующую capability. Аппаратный E-Stop обязателен независимо от ПК и UART.
 
 Для разработки прошивки и ПК используем единый контракт из `docs/protocol.md`; изменения payload требуют обновления обеих сторон и тестов.
 
@@ -54,9 +54,13 @@ Serial adapter использует 230400 baud, 8N1 и draft protocol v1 из `
     python -m pytest -q
     cc -std=c11 -Wall -Wextra -Werror -pedantic -Ifirmware/protocol firmware/protocol/mtb_protocol.c firmware/tests/test_protocol.c -o /tmp/mtb_protocol_test
     /tmp/mtb_protocol_test
+    cc -std=c11 -Wall -Wextra -Werror -pedantic -Ifirmware/protocol firmware/protocol/mtb_messages.c firmware/tests/test_messages.c -o /tmp/mtb_messages_test
+    /tmp/mtb_messages_test
+    cc -std=c11 -Wall -Wextra -Werror -pedantic -Ifirmware/protocol firmware/protocol/mtb_safety_policy.c firmware/tests/test_safety_policy.c -o /tmp/mtb_safety_policy_test
+    /tmp/mtb_safety_policy_test
     ruff check .
 
-Подробности: docs/architecture.md, docs/protocol.md, docs/hardware-review.md и firmware/esp-idf/README.md.
+CI проверяет Python 3.11/3.12, три native C-набора и сборку ESP32-S3 на ESP-IDF 5.5.6. Подробности: docs/architecture.md, docs/protocol.md, docs/hardware-review.md и firmware/esp-idf/README.md.
 
 ## Ограничения безопасности
 
