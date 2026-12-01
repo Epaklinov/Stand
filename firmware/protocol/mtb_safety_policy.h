@@ -4,6 +4,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "mtb_messages.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -27,12 +29,15 @@ typedef struct {
     bool communication_fault;
     bool safety_latched;
     uint64_t last_host_heartbeat_ms;
+    bool throttle_lease_active;
+    uint64_t throttle_lease_deadline_ms;
     uint32_t current_ma;
     int16_t temperature_centi_c;
 } mtb_safety_input_t;
 
 typedef struct {
     bool host_heartbeat_timeout;
+    bool throttle_lease_timeout;
     bool overcurrent_trip;
     bool overtemperature_trip;
     bool latch_safety_fault;
@@ -61,6 +66,19 @@ mtb_arm_result_t mtb_safety_evaluate_arm(
     bool esc_driver_ready,
     uint32_t nonce,
     uint32_t last_arm_nonce
+);
+
+uint8_t mtb_safety_evaluate_throttle(
+    const mtb_safety_input_t *input,
+    uint64_t now_ms,
+    uint32_t heartbeat_timeout_ms,
+    uint32_t overcurrent_trip_ma,
+    int16_t overtemperature_trip_centi_c,
+    bool armed,
+    bool esc_driver_ready,
+    const mtb_throttle_command_t *command,
+    uint16_t last_command_id,
+    bool last_command_id_valid
 );
 
 #ifdef __cplusplus
