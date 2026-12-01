@@ -7,7 +7,7 @@ This folder contains the portable C protocol codec/parser shared with the ESP32-
 - firmware/tests/test_protocol.c — host-side packet framing tests.
 - firmware/tests/test_messages.c — host-side HELLO_ACK/TELEMETRY payload codec tests.
 - firmware/protocol/mtb_safety_policy.c — portable safety decision rules.
-- firmware/tests/test_safety_policy.c — host-side boundary tests for heartbeat, current, temperature, sensor fault, interlock and ARM eligibility.
+- firmware/tests/test_safety_policy.c — host-side boundary tests for heartbeat, throttle lease expiry, command-ID replay, current, temperature, sensor fault, interlock and ARM eligibility.
 
 The protocol/message/safety-policy modules are independent of ESP-IDF, GPIO assignments and motor hardware. They define and validate wire payloads and arm eligibility, but do not configure PWM, sensors, ESC or an emergency-stop circuit. Those items must be added only after the hardware revision is confirmed.
 
