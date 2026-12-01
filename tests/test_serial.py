@@ -134,6 +134,12 @@ def test_serial_bench_handshake_and_read_only_mode(monkeypatch: pytest.MonkeyPat
         await device.close()
         assert device.connected is False
 
+        # A rebooted MCU may restart its packet sequence at the same value.
+        await device.connect()
+        assert device.connected is True
+        assert device.firmware_version == (1, 2)
+        await device.close()
+
     asyncio.run(scenario())
 
 
