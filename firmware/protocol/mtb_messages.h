@@ -1,0 +1,68 @@
+#ifndef MTB_MESSAGES_H
+#define MTB_MESSAGES_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define MTB_MSG_HELLO 0x01u
+#define MTB_MSG_HELLO_ACK 0x02u
+#define MTB_MSG_HEARTBEAT 0x03u
+#define MTB_MSG_SET_THROTTLE 0x10u
+#define MTB_MSG_STOP 0x11u
+#define MTB_MSG_TARE 0x12u
+#define MTB_MSG_CALIBRATE 0x13u
+#define MTB_MSG_TELEMETRY 0x30u
+#define MTB_MSG_STATUS 0x31u
+#define MTB_MSG_ERROR 0x7Fu
+
+#define MTB_CAP_TELEMETRY (1u << 0)
+#define MTB_CAP_STOP (1u << 1)
+#define MTB_CAP_THROTTLE (1u << 2)
+#define MTB_CAP_TARE (1u << 3)
+#define MTB_CAP_CALIBRATE (1u << 4)
+
+#define MTB_STATUS_ESTOP_ACTIVE (1u << 0)
+#define MTB_STATUS_ESC_OUTPUT_ACTIVE (1u << 1)
+#define MTB_STATUS_SENSOR_FAULT (1u << 2)
+#define MTB_STATUS_LINK_TIMEOUT (1u << 3)
+
+#define MTB_HELLO_ACK_PAYLOAD_SIZE 4u
+#define MTB_TELEMETRY_PAYLOAD_SIZE 32u
+
+typedef struct {
+    uint32_t uptime_ms;
+    uint16_t status_flags;
+    uint16_t commanded_throttle_permille;
+    uint16_t actual_throttle_permille;
+    int32_t thrust_mg;
+    uint32_t rpm;
+    uint32_t bus_mv;
+    uint32_t current_ma;
+    int16_t temperature_centi_c;
+    int32_t hx711_raw;
+} mtb_telemetry_payload_t;
+
+bool mtb_encode_hello_ack_payload(
+    uint8_t firmware_major,
+    uint8_t firmware_minor,
+    uint16_t capabilities,
+    uint8_t *output,
+    size_t output_capacity
+);
+
+bool mtb_encode_telemetry_payload(
+    const mtb_telemetry_payload_t *telemetry,
+    uint8_t *output,
+    size_t output_capacity
+);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif
