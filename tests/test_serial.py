@@ -239,3 +239,14 @@ def test_unconfigured_hardware_interlock_is_reported_as_error() -> None:
 
     assert telemetry.state.value == "error"
     assert "Аппаратная блокировка не настроена" in (telemetry.safety_message or "")
+
+
+
+def test_latched_software_safety_fault_is_reported_as_error() -> None:
+    from app.devices.serial import FLAG_SAFETY_LATCHED
+
+    payload = TELEMETRY_STRUCT.pack(10, FLAG_SAFETY_LATCHED, 0, 0, 0, 0, 0, 0, 0, 0)
+    telemetry = decode_telemetry(Packet(MSG_TELEMETRY, 9, payload))
+
+    assert telemetry.state.value == "error"
+    assert "Защёлкнута программная аварийная защита" in (telemetry.safety_message or "")
