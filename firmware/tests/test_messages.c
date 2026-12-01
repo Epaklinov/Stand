@@ -4,6 +4,20 @@
 #include <stdio.h>
 #include <string.h>
 
+static void test_arm_payload_decode(void) {
+    const uint8_t valid_payload[MTB_ARM_PAYLOAD_SIZE] = {
+        0x78u, 0x56u, 0x34u, 0x12u
+    };
+    uint32_t nonce = 0u;
+
+    assert(mtb_decode_arm_payload(valid_payload, sizeof(valid_payload), &nonce));
+    assert(nonce == 0x12345678u);
+    assert(!mtb_decode_arm_payload(valid_payload, 3u, &nonce));
+
+    const uint8_t zero_nonce[MTB_ARM_PAYLOAD_SIZE] = {0};
+    assert(!mtb_decode_arm_payload(zero_nonce, sizeof(zero_nonce), &nonce));
+}
+
 static void test_throttle_command_decode_matches_python_golden_vector(void) {
     const uint8_t golden[MTB_THROTTLE_COMMAND_PAYLOAD_SIZE] = {
         0x34u, 0x12u, 0xEEu, 0x02u, 0xFAu, 0x00u
@@ -94,6 +108,7 @@ int main(void) {
     test_telemetry_payload_matches_wire_contract();
     test_throttle_command_decode_matches_python_golden_vector();
     test_status_ack_encoding();
+    test_arm_payload_decode();
     puts("firmware message payload tests: OK");
     return 0;
 }
