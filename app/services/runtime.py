@@ -8,6 +8,7 @@ import uuid
 from pathlib import Path
 
 from app.config import LOG_DIR, TELEMETRY_PERIOD_S
+from app.devices.serial import SerialBench
 from app.devices.simulator import SimulatedBench
 from app.models import BenchState, Telemetry, TestMode, TestStartRequest
 from app.services.safety import SafetyMonitor
@@ -54,11 +55,33 @@ class BenchRuntime:
             except asyncio.CancelledError:
                 pass
 
-    async def connect(self) -> dict:
+    async def connect(self, mode: str = "simulator", port: str | None = None) -> dict:
+        if mode not in {"simulator", "serial"}:
+            raise ValueError("Неизвестный тип устройства")
+        if mode == "serial" and not port:
+            raise ValueError("Для Serial-подключения необходимо выбрать COM-порт")
+
         async with self._lock:
+            current_mode = getattr(self.device, "mode", "simulator")
+            changing_device = mode != current_mode or (
+                mode == "serial" and getattr(self.device, "port", None) != port
+            )
+            if changing_device and self.active_test_id:
+                raise RuntimeError("Нельзя сменить устройство во время испытания")
+            if changing_device and self.state == BenchState.ERROR and self.device.connected:
+                raise RuntimeError(
+                    "Нельзя сменить устройство при активной аварийной защёлке. "
+                    "Сначала устраните причину E-Stop."
+                )
+            if changing_device and self.device.connected:
+                await self.device.stop()
+                await self.device.close()
+            if changing_device:
+                self.device = SerialBench(port or "") if mode == "serial" else SimulatedBench()
+
             await self.device.connect()
             sample = await self.device.read_telemetry()
-            if sample.emergency_stop:
+            if sample.emergency_stop or sample.safety_message:
                 self.state = BenchState.ERROR
                 self.last_error = sample.safety_message or "Аварийная защёлка активна"
             elif self.state == BenchState.ERROR:
@@ -66,20 +89,41 @@ class BenchRuntime:
                 pass
             elif self.active_test_id:
                 # Repeated connect requests must not change an active test state.
-                pass
+                self.state = BenchState.RUNNING
             else:
                 self.state = BenchState.READY
                 self.last_error = None
+
             sample.connected = self.device.connected
             sample.state = self.state
+            sample.device_mode = mode
+            sample.control_enabled = self.device.control_enabled
             self.latest = sample
             self.last_control_at = time.monotonic()
+        return self.status()
+
+    async def disconnect(self) -> dict:
+        await self.abort_test(reason=None, aborted=True)
+        async with self._lock:
+            try:
+                await self.device.stop()
+            finally:
+                await self.device.close()
+            self.state = BenchState.DISCONNECTED
+            self.latest = self.latest.model_copy(update={
+                "connected": False,
+                "state": BenchState.DISCONNECTED,
+            })
         return self.status()
 
     async def set_throttle(self, value: float) -> dict:
         async with self._lock:
             if self.state in (BenchState.DISCONNECTED, BenchState.ERROR):
                 raise RuntimeError("Стенд не готов к управлению")
+            if not self.device.control_enabled:
+                raise RuntimeError(
+                    "Управление приводом отключено для Serial-устройства до согласования протокола"
+                )
             if self.active_test_id and self.test_task and not self.test_task.done():
                 raise RuntimeError("Ручное управление заблокировано во время Linear/Step теста")
             await self.device.set_throttle(value)
@@ -107,6 +151,8 @@ class BenchRuntime:
     async def tare(self) -> dict:
         if not self.device.connected:
             raise RuntimeError("Сначала подключите контроллер")
+        if not self.device.control_enabled:
+            raise RuntimeError("Тарирование реального датчика пока не разрешено")
         await self.device.tare()
         self.last_control_at = time.monotonic()
         return self.status()
@@ -114,6 +160,8 @@ class BenchRuntime:
     async def calibrate(self, known_grams: float) -> dict:
         if not self.device.connected:
             raise RuntimeError("Сначала подключите контроллер")
+        if not self.device.control_enabled:
+            raise RuntimeError("Калибровка реального датчика пока не разрешена")
         await self.device.calibrate(known_grams)
         self.last_control_at = time.monotonic()
         return self.status()
@@ -121,6 +169,8 @@ class BenchRuntime:
     async def start_test(self, request: TestStartRequest) -> dict:
         if not self.device.connected:
             raise RuntimeError("Сначала подключите контроллер")
+        if not self.device.control_enabled:
+            raise RuntimeError("Автоматические тесты заблокированы для Serial-устройства")
         if self.active_test_id:
             raise RuntimeError("Испытание уже выполняется")
         test_id = uuid.uuid4().hex[:12]
@@ -202,6 +252,8 @@ class BenchRuntime:
                 sample = await self.device.read_telemetry()
                 sample.state = self.state
                 sample.connected = self.device.connected
+                sample.device_mode = self.device.mode
+                sample.control_enabled = self.device.control_enabled
                 elapsed = time.monotonic() - self.test_started_at if self.test_started_at else 0.0
                 command_age = time.monotonic() - self.last_control_at
                 if self.active_test_id:
@@ -237,22 +289,49 @@ class BenchRuntime:
                 raise
             except Exception as exc:
                 self.last_error = f"Telemetry error: {exc}"
+                if getattr(self.device, "mode", "simulator") == "serial":
+                    self.state = BenchState.ERROR
+                    self.device.state = BenchState.ERROR
+                    fault_sample = self.latest.model_copy(update={
+                        "connected": False,
+                        "state": BenchState.ERROR,
+                        "device_mode": "serial",
+                        "control_enabled": False,
+                        "safety_message": self.last_error,
+                    })
+                    self.latest = fault_sample
+                    payload = fault_sample.model_dump(mode="json")
+                    for queue in tuple(self.subscribers):
+                        if queue.full():
+                            try:
+                                queue.get_nowait()
+                            except asyncio.QueueEmpty:
+                                pass
+                        try:
+                            queue.put_nowait(payload)
+                        except asyncio.QueueFull:
+                            pass
             elapsed_loop = time.monotonic() - started
             await asyncio.sleep(max(0.0, TELEMETRY_PERIOD_S - elapsed_loop))
 
     def status(self) -> dict:
+        mode = self.device.mode
         telemetry = self.latest.model_copy(update={
             "connected": self.device.connected,
             "state": self.state,
+            "device_mode": mode,
+            "control_enabled": self.device.control_enabled,
         })
         return {
-            "device": "simulator",
+            "device": mode,
             "connected": self.device.connected,
             "state": self.state.value,
             "telemetry": telemetry.model_dump(mode="json"),
             "active_test_id": self.active_test_id,
             "last_error": self.last_error,
-            "simulator_only": True,
+            "control_enabled": self.device.control_enabled,
+            "port": getattr(self.device, "port", None),
+            "simulator_only": mode == "simulator",
         }
 
     def subscribe(self) -> asyncio.Queue[dict]:
