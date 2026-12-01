@@ -54,7 +54,8 @@ CRC-8/ATM: polynomial `0x07`, init `0x00`, xorout `0x00`, без отражен�
 - Firmware safety policy всегда запрещает output при host_connected=false, даже до истечения heartbeat timeout.
 - `STATUS` ACK payload: `command_id:u16, result_code:u8, status_flags:u8, accepted_permille:u16` — ровно 6 байт.
 - Для `SET_THROTTLE` ACK повторяет `command_id` из payload. Для `ARM`, `DISARM` и `STOP` ACK использует outer frame sequence как command_id.
-- Result codes: 0 OK, 1 INVALID, 2 NOT_ARMED, 3 SAFETY_INHIBIT, 4 OUTPUT_DISABLED, 5 REPLAY, 6 HOST_DISCONNECTED, 7 ALREADY_ARMED.
+- Result codes: 0 OK, 1 INVALID, 2 NOT_ARMED, 3 SAFETY_INHIBIT, 4 OUTPUT_DISABLED, 5 REPLAY, 6 HOST_DISCONNECTED, 7 ALREADY_ARMED, 8 STOP_TIMEOUT.
+- ACK для STOP/DISARM возвращает OK только после feedback `actual_throttle_permille=0` и `ESC_OUTPUT_ACTIVE=0`. ESP32 ждёт до 500 мс; если выход остаётся активным, она отправляет STOP_TIMEOUT, защёлкивает fault и сохраняет активный feedback. ПК не сообщает успешную остановку при STOP_TIMEOUT, ARMED или ESC_OUTPUT_ACTIVE.
 - `ARM` payload: ненулевой `nonce:u32` little-endian. Host генерирует новый nonce для каждой ARM-попытки. Контроллер принимает его однократно в пределах текущей сессии MCU; повтор nonce возвращает REPLAY. Nonce — защита от случайного повтора, не механизм аутентификации.
 - ARM разрешается только при подключённом host, свежем heartbeat, исправных датчиках, отсутствии E-Stop/fault, настроенном hardware interlock и готовом драйвере ESC. После ARM выход остаётся 0 до отдельной SET_THROTTLE.
 - `DISARM` payload пустой. Команды DISARM и STOP обнуляют requested/actual throttle, отключают output и снимают armed state. STOP — приоритетная команда остановки.
@@ -96,7 +97,7 @@ PC не разблокирует управление приводом толь�
 `status_flags`:
 
 - bit 0 — аппаратный E-Stop активен;
-- bit 1 — ESC output активен;
+- bit 1 — ESC PWM/output активен по feedback задачи ESC; этот бит не сбрасывается только из-за получения STOP, а обновляется после подтверждения драйвера;
 - bit 2 — ошибка одного или нескольких датчиков;
 - bit 3 — истёк watchdog heartbeat связи с ПК;
 - bit 4 — аппаратная блокировка/E-Stop ещё не сконфигурирована;
