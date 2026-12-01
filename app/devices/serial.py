@@ -32,6 +32,13 @@ MSG_ERROR = 0x7F
 
 COMMAND_RESULT_OK = 0
 STOP_ACK_TIMEOUT_S = 1.0
+ACK_FAULT_FLAGS = (
+    FLAG_ESTOP
+    | FLAG_SENSOR_FAULT
+    | FLAG_LINK_TIMEOUT
+    | FLAG_HARDWARE_INTERLOCK_UNCONFIGURED
+    | FLAG_SAFETY_LATCHED
+)
 
 CAP_TELEMETRY = 1 << 0
 CAP_STOP = 1 << 1
@@ -384,6 +391,32 @@ class SerialBench:
             raise RuntimeError(f"Потеря телеметрии от {self.port}: {age:.1f} с")
         return self.latest.model_copy(deep=True, update={"stop_enabled": self.stop_enabled})
 
+    def _apply_status_ack(self, ack: tuple[int, int, int, int]) -> None:
+        _, result_code, status_flags, accepted_permille = ack
+        messages: list[str] = []
+        if status_flags & FLAG_ESTOP:
+            messages.append("Аппаратный E-Stop активен")
+        if status_flags & FLAG_SENSOR_FAULT:
+            messages.append("Контроллер сообщил об ошибке датчика")
+        if status_flags & FLAG_LINK_TIMEOUT:
+            messages.append("Истёк watchdog связи с ПК")
+        if status_flags & FLAG_HARDWARE_INTERLOCK_UNCONFIGURED:
+            messages.append("Аппаратная блокировка не настроена")
+        if status_flags & FLAG_SAFETY_LATCHED:
+            messages.append("Защёлкнута программная аварийная защита")
+        if result_code != COMMAND_RESULT_OK:
+            messages.append(f"Команда отклонена: result_code={result_code}")
+
+        updates: dict[str, Any] = {
+            "commanded_throttle": accepted_permille / 10.0,
+            "armed": bool(status_flags & FLAG_ARMED),
+        }
+        if status_flags & ACK_FAULT_FLAGS or result_code != COMMAND_RESULT_OK:
+            self.state = BenchState.ERROR
+            updates["state"] = BenchState.ERROR
+            updates["safety_message"] = "; ".join(messages) or "Команда контроллера отклонена"
+        self.latest = self.latest.model_copy(update=updates)
+
     def _accept_rx_sequence(self, sequence: int) -> bool:
         """Accept forward uint16 sequence movement, including wraparound.
 
@@ -486,6 +519,7 @@ class SerialBench:
                 elif packet.message_type == MSG_STATUS:
                     ack = decode_status_ack(packet.payload)
                     self.last_command_ack = ack
+                    self._apply_status_ack(ack)
                     waiter = self._ack_waiters.get(ack[0])
                     if waiter is not None and not waiter.done():
                         waiter.set_result(ack)
