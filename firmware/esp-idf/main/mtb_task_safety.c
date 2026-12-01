@@ -7,6 +7,7 @@
 #include "freertos/task.h"
 
 #include "mtb_config.h"
+#include "mtb_safety_policy.h"
 
 static const char *TAG = "task_safety";
 
@@ -22,58 +23,75 @@ void mtb_task_safety(void *argument) {
 
     for (;;) {
         mtb_shared_snapshot_t snapshot;
-        mtb_shared_state_snapshot(state, &snapshot);
+        mtb_safety_input_t input;
+        mtb_safety_decision_t decision;
         const uint64_t now_ms = (uint64_t)(esp_timer_get_time() / 1000);
 
-        if (
-            snapshot.host_connected
-            && now_ms - snapshot.last_host_heartbeat_ms
-                > CONFIG_MTB_HOST_HEARTBEAT_TIMEOUT_MS
-        ) {
+        mtb_shared_state_snapshot(state, &snapshot);
+
+        input.host_connected = snapshot.host_connected;
+        input.sensor_fault = snapshot.sensor_fault;
+        input.hardware_estop_active = snapshot.hardware_estop_active;
+        input.hardware_interlock_configured = snapshot.hardware_interlock_configured;
+        input.communication_fault = snapshot.communication_fault;
+        input.safety_latched = snapshot.safety_latched;
+        input.last_host_heartbeat_ms = snapshot.last_host_heartbeat_ms;
+        input.current_ma = snapshot.current_ma;
+        input.temperature_centi_c = snapshot.temperature_centi_c;
+
+        decision = mtb_safety_evaluate(
+            &input,
+            now_ms,
+            CONFIG_MTB_HOST_HEARTBEAT_TIMEOUT_MS,
+            MTB_OVERCURRENT_TRIP_MA,
+            MTB_OVERTEMPERATURE_TRIP_CENTI_C
+        );
+
+        if (decision.host_heartbeat_timeout) {
             mtb_shared_state_on_link_timeout(state);
             if (!timeout_reported) {
-                ESP_LOGE(TAG, "Host heartbeat timeout: requested throttle forced to zero");
+                ESP_LOGE(TAG, "Host heartbeat timeout: safety fault latched, output inhibited");
                 timeout_reported = true;
             }
-        } else if (snapshot.host_connected) {
+        } else {
             timeout_reported = false;
         }
 
-        if (snapshot.current_ma > MTB_OVERCURRENT_TRIP_MA) {
-            mtb_shared_state_latch_safety_fault(state);
+        if (decision.overcurrent_trip) {
             if (!overcurrent_reported) {
                 ESP_LOGE(TAG, "Overcurrent trip: %u mA exceeds %u mA",
                          (unsigned)snapshot.current_ma, (unsigned)MTB_OVERCURRENT_TRIP_MA);
                 overcurrent_reported = true;
             }
+        } else {
+            overcurrent_reported = false;
         }
 
-        if (snapshot.temperature_centi_c > MTB_OVERTEMPERATURE_TRIP_CENTI_C) {
-            mtb_shared_state_latch_safety_fault(state);
+        if (decision.overtemperature_trip) {
             if (!overtemperature_reported) {
                 ESP_LOGE(TAG, "Overtemperature trip: %d centi-C exceeds %d centi-C",
                          (int)snapshot.temperature_centi_c,
                          (int)MTB_OVERTEMPERATURE_TRIP_CENTI_C);
                 overtemperature_reported = true;
             }
+        } else {
+            overtemperature_reported = false;
         }
 
-        if (snapshot.hardware_estop_active) {
+        if (decision.latch_safety_fault && !snapshot.safety_latched) {
             mtb_shared_state_latch_safety_fault(state);
         }
 
         if (!snapshot.hardware_interlock_configured) {
-            mtb_shared_state_inhibit_output(state);
             if (!interlock_reported) {
                 ESP_LOGE(TAG, "Hardware E-Stop/interlock is not configured; ESC remains inhibited");
                 interlock_reported = true;
             }
+        } else {
+            interlock_reported = false;
         }
 
-        if (
-            snapshot.hardware_estop_active || snapshot.sensor_fault
-            || snapshot.communication_fault || snapshot.safety_latched
-        ) {
+        if (decision.inhibit_output) {
             mtb_shared_state_inhibit_output(state);
         }
 
