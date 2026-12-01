@@ -7,6 +7,7 @@
 #include "mtb_messages.h"
 
 #define MTB_ESC_FEEDBACK_MAX_AGE_MS 100u
+#define MTB_SENSOR_FEEDBACK_MAX_AGE_MS 150u
 
 #ifdef __cplusplus
 extern "C" {
@@ -55,6 +56,13 @@ bool mtb_safety_esc_feedback_is_fresh(
     bool feedback_valid,
     uint64_t now_ms,
     uint64_t last_feedback_ms,
+    uint32_t max_age_ms
+);
+
+bool mtb_safety_sensor_feedback_is_fresh(
+    bool feedback_valid,
+    uint64_t now_ms,
+    uint64_t last_sample_ms,
     uint32_t max_age_ms
 );
 
