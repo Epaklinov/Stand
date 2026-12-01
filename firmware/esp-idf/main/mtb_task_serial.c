@@ -51,10 +51,10 @@ static void send_packet(
     size_t payload_length
 ) {
     mtb_packet_t packet = {0};
-    uint8_t frame[MTB_FRAME_OVERHEAD + MTB_TELEMETRY_PAYLOAD_SIZE];
+    uint8_t frame[MTB_FRAME_OVERHEAD + MTB_MAX_PAYLOAD_SIZE];
     size_t frame_length = 0u;
 
-    if (payload_length > MTB_TELEMETRY_PAYLOAD_SIZE || payload_length > MTB_MAX_PAYLOAD_SIZE) {
+    if (payload_length > MTB_MAX_PAYLOAD_SIZE) {
         return;
     }
 
