@@ -18,6 +18,8 @@ typedef struct {
     bool communication_fault;
     bool safety_latched;
     bool esc_output_active;
+    bool esc_feedback_valid;
+    uint64_t last_esc_feedback_ms;
     bool armed;
     uint32_t last_arm_nonce;
     bool throttle_lease_active;
