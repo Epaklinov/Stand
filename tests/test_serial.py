@@ -9,6 +9,7 @@ from app.devices.serial import (
     HELLO_ACK_STRUCT,
     MSG_HEARTBEAT,
     MSG_HELLO,
+    MSG_STATUS,
     MSG_TELEMETRY,
     TELEMETRY_STRUCT,
     SerialBench,
@@ -16,7 +17,7 @@ from app.devices.serial import (
     decode_telemetry,
     serial_ports,
 )
-from app.protocol import Packet, ProtocolError
+from app.protocol import STATUS_ACK_STRUCT, Packet, ProtocolError
 
 
 def test_telemetry_payload_decodes_fixed_units() -> None:
@@ -106,6 +107,10 @@ def test_serial_bench_handshake_and_read_only_mode(monkeypatch: pytest.MonkeyPat
                 )
             elif packet.message_type == 0x11:
                 self.stop_sent = True
+                ack_payload = STATUS_ACK_STRUCT.pack(packet.sequence, 0, 0, 0)
+                await self._queue.put(
+                    Packet(MSG_STATUS, (packet.sequence + 1) & 0xFFFF, ack_payload)
+                )
             elif packet.message_type == MSG_HEARTBEAT:
                 self.heartbeat_count += 1
 
@@ -134,6 +139,10 @@ def test_serial_bench_handshake_and_read_only_mode(monkeypatch: pytest.MonkeyPat
         assert telemetry.device_mode == "serial"
         assert telemetry.control_enabled is False
         assert telemetry.stop_enabled is True
+
+        await device.stop()
+        assert device.last_command_ack is not None
+        assert device.last_command_ack[1] == 0
 
         with pytest.raises(RuntimeError, match="заблокировано"):
             await device.set_throttle(25)
