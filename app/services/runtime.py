@@ -118,6 +118,7 @@ class BenchRuntime:
             self.latest = self.latest.model_copy(update={
                 "connected": False,
                 "state": BenchState.DISCONNECTED,
+                "measurements_valid": False,
             })
         return self.status()
 
@@ -312,6 +313,7 @@ class BenchRuntime:
                         "state": BenchState.ERROR,
                         "device_mode": "serial",
                         "control_enabled": False,
+                        "measurements_valid": False,
                         "safety_message": self.last_error,
                     })
                     self.latest = fault_sample
@@ -337,6 +339,7 @@ class BenchRuntime:
             "device_mode": mode,
             "control_enabled": self.device.control_enabled,
             "stop_enabled": self.device.stop_enabled,
+            "measurements_valid": self.device.connected and self.latest.measurements_valid,
         })
         return {
             "device": mode,
