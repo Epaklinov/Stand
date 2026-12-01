@@ -5,6 +5,8 @@ const metricIds = {
   actualThrottle: "actual_throttle"
 };
 let connected = false;
+let controlEnabled = false;
+let connectedMode = "simulator";
 let socket = null;
 const history = { labels: [], thrust: [], rpm: [], current: [] };
 
@@ -26,12 +28,25 @@ function logEvent(message, kind = "") {
   while ($("eventLog").children.length > 12) $("eventLog").lastElementChild.remove();
 }
 
-function setConnected(value) {
-  connected = value;
-  $("connectionDot").classList.toggle("online", value);
-  $("connectionText").textContent = value ? "Симулятор подключён" : "Не подключён";
-  $("connectBtn").textContent = value ? "Переподключить симулятор" : "Подключить симулятор";
-  ["throttleSlider", "applyThrottle", "stopBtn", "testMode", "startTest", "tareBtn", "calibrateBtn"].forEach(id => $(id).disabled = !value);
+function setConnected(value, canControl = false, mode = "simulator") {
+  connected = Boolean(value);
+  controlEnabled = Boolean(canControl);
+  connectedMode = mode || "simulator";
+  $("connectionDot").classList.toggle("online", connected);
+  $("connectionText").textContent = !connected
+    ? "Не подключён"
+    : connectedMode === "serial" ? "ESP32-S3 подключён · чтение" : "Симулятор подключён";
+  $("modeTag").textContent = connectedMode === "serial" ? "SERIAL · READ ONLY" : "SIMULATOR";
+  $("connectBtn").textContent = connected ? "Отключить устройство" : "Подключить устройство";
+  ["throttleSlider", "applyThrottle", "testMode", "startTest", "tareBtn", "calibrateBtn"]
+    .forEach(id => $(id).disabled = !connected || !controlEnabled);
+  $("stopBtn").disabled = !connected;
+  $("deviceMode").disabled = connected;
+  $("serialPort").disabled = connected;
+  $("refreshPorts").disabled = connected;
+  $("modeSafetyNote").innerHTML = connectedMode === "serial" && connected
+    ? "<strong>Serial · только чтение.</strong> Управление ESC, тарирование и запуск тестов заблокированы до согласования протокола и аппаратных проверок."
+    : "<strong>Режим симуляции.</strong> Данные синтетические и не характеризуют реальный двигатель.";
 }
 
 function renderTelemetry(data) {
@@ -70,11 +85,10 @@ function openSocket() {
     const message = JSON.parse(event.data);
     if (message.event === "connected") {
       const status = message.data;
-      setConnected(Boolean(status.connected));
+      setConnected(Boolean(status.connected), Boolean(status.control_enabled), status.device || "simulator");
       if (status.telemetry) renderTelemetry(status.telemetry);
     } else if (message.event === "telemetry") {
       renderTelemetry(message.data);
-      setConnected(Boolean(message.data.connected));
     }
   };
   socket.onclose = () => { if (connected) logEvent("WebSocket отключён", "warn"); };
@@ -102,9 +116,64 @@ async function refreshFiles() {
   }
 }
 
+async function refreshPorts() {
+  const select = $("serialPort");
+  const previous = select.value;
+  try {
+    const response = await fetch("/ports");
+    const result = await response.json();
+    select.replaceChildren();
+    if (!result.available) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "pySerial не установлен";
+      select.append(option);
+      logEvent(result.install_hint || "Serial support unavailable", "warn");
+      return;
+    }
+    if (!result.ports.length) {
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "COM-порты не найдены";
+      select.append(option);
+      return;
+    }
+    for (const port of result.ports) {
+      const option = document.createElement("option");
+      option.value = port.device;
+      option.textContent = `${port.device} — ${port.description}`;
+      select.append(option);
+    }
+    if ([...select.options].some(option => option.value === previous)) select.value = previous;
+  } catch (error) {
+    logEvent(`Не удалось получить список портов: ${error.message}`, "error");
+  }
+}
+
+$("deviceMode").addEventListener("change", () => {
+  const serialMode = $("deviceMode").value === "serial";
+  $("serialPortRow").classList.toggle("hidden", !serialMode);
+  $("connectBtn").textContent = serialMode ? "Подключить ESP32-S3" : "Подключить симулятор";
+  if (serialMode) refreshPorts();
+});
+$("refreshPorts").addEventListener("click", refreshPorts);
 $("connectBtn").addEventListener("click", async () => {
-  try { await api("/connect"); setConnected(true); openSocket(); logEvent("Симулятор подключён"); }
-  catch (error) { logEvent(error.message, "error"); }
+  try {
+    if (connected) {
+      const status = await api("/disconnect");
+      setConnected(false, false, status.device || connectedMode);
+      logEvent("Устройство отключено");
+      return;
+    }
+    const mode = $("deviceMode").value;
+    const body = { mode, port: mode === "serial" ? $("serialPort").value : null };
+    const status = await api("/connect", body);
+    setConnected(true, Boolean(status.control_enabled), status.device);
+    openSocket();
+    logEvent(mode === "serial"
+      ? `ESP32-S3 подключён: ${body.port} (read-only)`
+      : "Симулятор подключён");
+  } catch (error) { logEvent(error.message, "error"); }
 });
 $("throttleSlider").addEventListener("input", event => {
   $("throttleValue").textContent = event.target.value + "%";
