@@ -11,6 +11,7 @@ from app.devices.serial import (
     MSG_TELEMETRY,
     TELEMETRY_STRUCT,
     SerialBench,
+    SerialBridge,
     decode_telemetry,
     serial_ports,
 )
@@ -148,3 +149,52 @@ def test_sensor_fault_flag_is_reported_as_error() -> None:
     assert telemetry.state.value == "error"
     assert telemetry.emergency_stop is False
     assert "ошибке датчика" in (telemetry.safety_message or "")
+
+
+def test_serial_rx_sequence_rejects_duplicate_and_old_frames() -> None:
+    device = SerialBench("COM_TEST")
+
+    assert device._accept_rx_sequence(65534) is True
+    assert device._accept_rx_sequence(65535) is True
+    assert device._accept_rx_sequence(0) is True  # uint16 wraparound
+    assert device._accept_rx_sequence(0) is False  # duplicate
+    assert device._accept_rx_sequence(65535) is False  # old/out of order
+    assert device._accept_rx_sequence(2) is True  # packet gap is allowed
+
+
+def test_serial_bridge_open_clears_previous_session_buffers(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import sys
+    from types import SimpleNamespace
+
+    class FakeSerial:
+        def __init__(self, *_args, **_kwargs) -> None:
+            self.is_open = True
+
+        def read(self, _size: int) -> bytes:
+            return b""
+
+        def write(self, data: bytes) -> int:
+            return len(data)
+
+        def flush(self) -> None:
+            pass
+
+        def close(self) -> None:
+            self.is_open = False
+
+    monkeypatch.setitem(sys.modules, "serial", SimpleNamespace(Serial=FakeSerial))
+
+    async def scenario() -> None:
+        bridge = SerialBridge("COM_FAKE")
+        bridge._parser.feed(b"\xAA\x55\x01")
+        bridge._packets.put_nowait(Packet(MSG_TELEMETRY, 99, b"stale"))
+        await bridge.open()
+        assert bridge.connected is True
+        assert bridge._parser._buffer == bytearray()
+        assert bridge._packets.empty()
+        await bridge.close()
+        assert bridge.connected is False
+
+    asyncio.run(scenario())
