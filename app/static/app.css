@@ -19,3 +19,14 @@
   border-color: #9dc5e9;
   background: #e4f1fc;
 }
+
+.mode-tag.active {
+  color: #8d1c26;
+  border-color: #ef9ca3;
+  background: #ffe8ea;
+}
+.mode-tag.inactive {
+  color: #246548;
+  border-color: #9bd4b6;
+  background: #e8f7ef;
+}
