@@ -276,6 +276,12 @@ static void test_throttle_command_policy(void) {
         OVERTEMPERATURE_TRIP_CENTI_C, true, true, &command, 10u, true
     ) == MTB_COMMAND_RESULT_REPLAY);
 
+    command.command_id = 9u;
+    assert(mtb_safety_evaluate_throttle(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, true, &command, 10u, true
+    ) == MTB_COMMAND_RESULT_REPLAY);
+
     /* uint16 command ID wraparound is forward progress. */
     command.command_id = 0u;
     assert(mtb_safety_evaluate_throttle(
@@ -306,6 +312,13 @@ static void test_throttle_command_policy(void) {
 
     input = safe_input();
     command.lease_ms = 49u;
+    assert(mtb_safety_evaluate_throttle(
+        &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
+        OVERTEMPERATURE_TRIP_CENTI_C, true, true, &command, 65535u, true
+    ) == MTB_COMMAND_RESULT_INVALID);
+
+    command.lease_ms = 250u;
+    command.throttle_permille = 1001u;
     assert(mtb_safety_evaluate_throttle(
         &input, 10500u, HEARTBEAT_TIMEOUT_MS, OVERCURRENT_TRIP_MA,
         OVERTEMPERATURE_TRIP_CENTI_C, true, true, &command, 65535u, true
