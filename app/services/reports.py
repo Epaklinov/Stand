@@ -3,7 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import math
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -57,7 +57,7 @@ def _parse_timestamp(value: str | None) -> datetime | None:
     except ValueError:
         return None
     if parsed.tzinfo is not None:
-        parsed = parsed.astimezone(timezone.utc).replace(tzinfo=None)
+        parsed = parsed.astimezone(UTC).replace(tzinfo=None)
     return parsed
 
 
@@ -181,7 +181,12 @@ def build_xlsx_report(csv_path: Path) -> bytes:
             "В исходном CSV отсутствует measurements_valid; "
             "все строки включены в статистику как legacy-данные.",
         )
-    summary.merge_cells(start_row=notes_row + 1, start_column=1, end_row=notes_row + 1, end_column=3)
+    summary.merge_cells(
+        start_row=notes_row + 1,
+        start_column=1,
+        end_row=notes_row + 1,
+        end_column=3,
+    )
     summary.cell(notes_row + 1, 1).alignment = Alignment(wrap_text=True, vertical="top")
     summary.row_dimensions[notes_row + 1].height = 32
     summary.column_dimensions["A"].width = 38
@@ -210,8 +215,13 @@ def build_xlsx_report(csv_path: Path) -> bytes:
 
         for column_index, field in enumerate(headers, start=1):
             letter = get_column_letter(column_index)
-            values = [str(telemetry.cell(row, column_index).value or "") for row in range(1, min(len(rows) + 2, 102))]
-            telemetry.column_dimensions[letter].width = min(max(len(value) for value in values) + 2, 36)
+            sample_end = min(len(rows) + 2, 102)
+            values = [
+                str(telemetry.cell(row, column_index).value or "")
+                for row in range(1, sample_end)
+            ]
+            max_width = max((len(value) for value in values), default=10) + 2
+            telemetry.column_dimensions[letter].width = min(max_width, 36)
             if field == "timestamp":
                 for cell in telemetry.iter_cols(
                     min_col=column_index, max_col=column_index, min_row=2
