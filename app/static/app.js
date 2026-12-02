@@ -6,6 +6,7 @@ const metricIds = {
 };
 let connected = false;
 let controlEnabled = false;
+let stopEnabled = false;
 let connectedMode = "simulator";
 let lastSafetyMessage = null;
 let socket = null;
@@ -32,6 +33,7 @@ function logEvent(message, kind = "") {
 function setConnected(value, canControl = false, mode = "simulator", canStop = false) {
   connected = Boolean(value);
   controlEnabled = Boolean(canControl);
+  stopEnabled = Boolean(canStop);
   connectedMode = mode || "simulator";
   $("connectionDot").classList.toggle("online", connected);
   $("connectionText").textContent = !connected
@@ -110,7 +112,24 @@ function openSocket() {
       setConnected(Boolean(status.connected), Boolean(status.control_enabled), status.device || "simulator", Boolean(status.stop_enabled));
       if (status.telemetry) renderTelemetry(status.telemetry);
     } else if (message.event === "telemetry") {
-      renderTelemetry(message.data);
+      const data = message.data;
+      const deviceConnected = Boolean(data.connected);
+      const deviceCanStop = deviceConnected && Boolean(data.stop_enabled);
+      const deviceMode = data.device_mode || connectedMode;
+      if (
+        deviceConnected !== connected
+        || Boolean(data.control_enabled) !== controlEnabled
+        || deviceCanStop !== stopEnabled
+        || deviceMode !== connectedMode
+      ) {
+        setConnected(
+          deviceConnected,
+          Boolean(data.control_enabled),
+          deviceMode,
+          deviceCanStop
+        );
+      }
+      renderTelemetry(data);
     }
   };
   socket.onclose = () => { if (connected) logEvent("WebSocket отключён", "warn"); };
