@@ -1,5 +1,6 @@
 import csv
 from datetime import datetime
+from io import BytesIO
 from pathlib import Path
 
 from openpyxl import load_workbook
@@ -60,7 +61,7 @@ def test_report_summarizes_only_valid_rows_and_keeps_raw_log(tmp_path: Path) -> 
         writer.writeheader()
         writer.writerows(rows)
 
-    workbook = load_workbook(__import__("io").BytesIO(build_xlsx_report(path)), data_only=True)
+    workbook = load_workbook(BytesIO(build_xlsx_report(path)), data_only=True)
     assert workbook.sheetnames == ["Summary", "Telemetry"]
 
     summary = workbook["Summary"]
@@ -80,3 +81,25 @@ def test_report_summarizes_only_valid_rows_and_keeps_raw_log(tmp_path: Path) -> 
     assert telemetry.max_row == 4
     assert telemetry["C3"].value == 999
     assert isinstance(telemetry["A2"].value, datetime)
+
+
+def test_legacy_report_without_validity_flag_keeps_samples(tmp_path: Path) -> None:
+    path = tmp_path / "legacy.csv"
+    with path.open("w", newline="", encoding="utf-8") as target:
+        writer = csv.DictWriter(target, fieldnames=["timestamp", "thrust_g", "rpm"])
+        writer.writeheader()
+        writer.writerow({
+            "timestamp": "2026-12-02T10:00:00+00:00",
+            "thrust_g": "12.5",
+            "rpm": "1500",
+        })
+
+    workbook = load_workbook(BytesIO(build_xlsx_report(path)), data_only=True)
+    summary = workbook["Summary"]
+    values = {
+        summary.cell(row, 1).value: summary.cell(row, 2).value
+        for row in range(5, summary.max_row)
+    }
+    assert values["Всего отсчётов"] == 1
+    assert values["Достоверных отсчётов"] == 1
+    assert values["Недостоверных отсчётов"] == 0
