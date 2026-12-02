@@ -1,7 +1,7 @@
 import asyncio
 from pathlib import Path
 
-from app.models import BenchState
+from app.models import BenchState, TestMode, TestStartRequest
 from app.services.runtime import BenchRuntime
 
 
@@ -21,6 +21,14 @@ class StopAckFailureDevice:
     async def close(self) -> None:
         self.connected = False
         self.closed = True
+
+
+class ProfileFailureDevice(StopAckFailureDevice):
+    mode = "simulator"
+    control_enabled = True
+
+    async def set_throttle(self, value: float) -> None:
+        raise RuntimeError("profile command failed")
 
 
 def test_disconnect_closes_device_but_keeps_error_when_stop_ack_missing(tmp_path: Path) -> None:
@@ -59,5 +67,35 @@ def test_stop_does_not_report_ready_when_controller_does_not_ack(tmp_path: Path)
 
         await runtime.close()
         assert device.closed is True
+
+    asyncio.run(scenario())
+
+
+def test_profile_error_and_missing_stop_ack_latch_runtime_error(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        runtime = BenchRuntime(tmp_path)
+        device = ProfileFailureDevice()
+        runtime.device = device
+        runtime.state = BenchState.READY
+
+        await runtime.start_test(
+            TestStartRequest(
+                mode=TestMode.LINEAR,
+                duration_seconds=0.1,
+                target_throttle_percent=20,
+            )
+        )
+        task = runtime.test_task
+        assert task is not None
+        await task
+
+        status = runtime.status()
+        assert status["state"] == BenchState.ERROR.value
+        assert status["active_test_id"] is None
+        assert "profile command failed" in status["last_error"]
+        assert "STOP не подтверждён" in status["last_error"]
+        assert runtime.logger.active is False
+
+        await runtime.close()
 
     asyncio.run(scenario())
