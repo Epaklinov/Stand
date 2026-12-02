@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -64,9 +65,10 @@ def _number(value: str | None) -> float | None:
     if value is None or value == "":
         return None
     try:
-        return float(value)
+        numeric = float(value)
     except ValueError:
         return None
+    return numeric if math.isfinite(numeric) else None
 
 
 def _excel_value(field: str, value: str | None) -> Any:
