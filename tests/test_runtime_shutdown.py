@@ -83,8 +83,8 @@ def test_profile_error_and_missing_stop_ack_latch_runtime_error(tmp_path: Path) 
         runtime.state = BenchState.READY
 
         await runtime.start_test(
-            BenchTestStartRequest(
-                mode=BenchTestMode.LINEAR,
+            BenchBenchTestStartRequest(
+                mode=BenchBenchTestMode.LINEAR,
                 duration_seconds=0.1,
                 target_throttle_percent=20,
             )
@@ -137,7 +137,7 @@ def test_manual_start_failure_rolls_back_session_and_latches_error(tmp_path: Pat
         runtime.state = BenchState.READY
 
         try:
-            await runtime.start_test(TestStartRequest(mode=BenchTestMode.MANUAL))
+            await runtime.start_test(BenchTestStartRequest(mode=BenchBenchTestMode.MANUAL))
         except RuntimeError as error:
             assert "initial zero command failed" in str(error)
         else:
