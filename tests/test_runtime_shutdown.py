@@ -1,11 +1,8 @@
 import asyncio
 from pathlib import Path
 
-from app.models import (
-    BenchState,
-    TestMode as BenchTestMode,
-    TestStartRequest as BenchTestStartRequest,
-)
+from app import models
+from app.models import BenchState
 from app.services.runtime import BenchRuntime
 
 
@@ -83,8 +80,8 @@ def test_profile_error_and_missing_stop_ack_latch_runtime_error(tmp_path: Path) 
         runtime.state = BenchState.READY
 
         await runtime.start_test(
-            BenchTestStartRequest(
-                mode=BenchTestMode.LINEAR,
+            models.TestStartRequest(
+                mode=models.TestMode.LINEAR,
                 duration_seconds=0.1,
                 target_throttle_percent=20,
             )
@@ -137,7 +134,7 @@ def test_manual_start_failure_rolls_back_session_and_latches_error(tmp_path: Pat
         runtime.state = BenchState.READY
 
         try:
-            await runtime.start_test(BenchTestStartRequest(mode=BenchTestMode.MANUAL))
+            await runtime.start_test(models.TestStartRequest(mode=models.TestMode.MANUAL))
         except RuntimeError as error:
             assert "initial zero command failed" in str(error)
         else:
