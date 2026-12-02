@@ -10,17 +10,22 @@ def test_health_and_simulator_flow() -> None:
         assert client.get("/health").json()["ok"] is True
         initial = client.get("/status").json()
         assert initial["connected"] is False
+        assert initial["stop_enabled"] is False
         assert initial["telemetry"]["measurements_valid"] is False
         connected = client.post("/connect")
         assert connected.status_code == 200
-        assert connected.json()["connected"] is True
-        assert connected.json()["telemetry"]["measurements_valid"] is True
+        connected_status = connected.json()
+        assert connected_status["connected"] is True
+        assert connected_status["stop_enabled"] is True
+        assert connected_status["telemetry"]["stop_enabled"] is True
+        assert connected_status["telemetry"]["measurements_valid"] is True
         throttle = client.post("/throttle", json={"value": 35})
         assert throttle.status_code == 200
         assert client.post("/stop").status_code == 200
         disconnected = client.post("/disconnect")
         assert disconnected.status_code == 200
         assert disconnected.json()["connected"] is False
+        assert disconnected.json()["stop_enabled"] is False
         assert disconnected.json()["telemetry"]["measurements_valid"] is False
 
 
@@ -113,7 +118,6 @@ def test_manual_throttle_is_locked_during_linear_profile() -> None:
         blocked = client.post("/throttle", json={"value": 90})
         assert blocked.status_code == 409
         client.post("/test/abort")
-
 
 
 def test_serial_connect_requires_a_port() -> None:
