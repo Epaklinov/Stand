@@ -1,8 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import csv
-import io
 import time
 import uuid
 from pathlib import Path
@@ -11,6 +9,7 @@ from app.config import LOG_DIR, TELEMETRY_PERIOD_S
 from app.devices.serial import SerialBench
 from app.devices.simulator import SimulatedBench
 from app.models import BenchState, Telemetry, TestMode, TestStartRequest
+from app.services.reports import build_xlsx_report
 from app.services.safety import SafetyMonitor
 from app.services.storage import CsvSessionLogger
 
@@ -186,42 +185,68 @@ class BenchRuntime:
         return self.status()
 
     async def tare(self) -> dict:
-        if not self.device.connected:
-            raise RuntimeError("Сначала подключите контроллер")
-        if not self.device.control_enabled:
-            raise RuntimeError("Тарирование реального датчика пока не разрешено")
-        await self.device.tare()
-        self.last_control_at = time.monotonic()
+        async with self._lock:
+            if not self.device.connected:
+                raise RuntimeError("Сначала подключите контроллер")
+            if self.active_test_id:
+                raise RuntimeError("Тарирование запрещено во время испытания")
+            if not self.device.control_enabled:
+                raise RuntimeError("Тарирование реального датчика пока не разрешено")
+            await self.device.tare()
+            self.last_control_at = time.monotonic()
         return self.status()
 
     async def calibrate(self, known_grams: float) -> dict:
-        if not self.device.connected:
-            raise RuntimeError("Сначала подключите контроллер")
-        if not self.device.control_enabled:
-            raise RuntimeError("Калибровка реального датчика пока не разрешена")
-        await self.device.calibrate(known_grams)
-        self.last_control_at = time.monotonic()
+        async with self._lock:
+            if not self.device.connected:
+                raise RuntimeError("Сначала подключите контроллер")
+            if self.active_test_id:
+                raise RuntimeError("Калибровка запрещена во время испытания")
+            if not self.device.control_enabled:
+                raise RuntimeError("Калибровка реального датчика пока не разрешена")
+            await self.device.calibrate(known_grams)
+            self.last_control_at = time.monotonic()
         return self.status()
 
     async def start_test(self, request: TestStartRequest) -> dict:
-        if not self.device.connected:
-            raise RuntimeError("Сначала подключите контроллер")
-        if not self.device.control_enabled:
-            raise RuntimeError("Автоматические тесты заблокированы для Serial-устройства")
-        if self.active_test_id:
-            raise RuntimeError("Испытание уже выполняется")
-        test_id = uuid.uuid4().hex[:12]
-        self.active_test_id = test_id
-        self.test_started_at = time.monotonic()
-        self.last_control_at = time.monotonic()
-        self.logger.start(prefix=test_id)
-        self.state = BenchState.RUNNING
-        self.device.state = BenchState.RUNNING
-        if request.mode == TestMode.MANUAL:
-            await self.device.set_throttle(0.0)
-        else:
-            self.test_task = asyncio.create_task(self._run_profile(request), name=f"test-{test_id}")
-        return self.status()
+        async with self._lock:
+            if not self.device.connected:
+                raise RuntimeError("Сначала подключите контроллер")
+            if not self.device.control_enabled:
+                raise RuntimeError("Автоматические тесты заблокированы для Serial-устройства")
+            if self.active_test_id:
+                raise RuntimeError("Испытание уже выполняется")
+
+            test_id = uuid.uuid4().hex[:12]
+            self.active_test_id = test_id
+            self.test_started_at = time.monotonic()
+            self.last_control_at = time.monotonic()
+            self.logger.start(prefix=test_id)
+            try:
+                if request.mode == TestMode.MANUAL:
+                    await self.device.set_throttle(0.0)
+                else:
+                    self.test_task = asyncio.create_task(
+                        self._run_profile(request), name=f"test-{test_id}"
+                    )
+            except Exception as exc:
+                self.active_test_id = None
+                self.test_task = None
+                self.logger.close()
+                self.state = BenchState.ERROR
+                self.device.state = BenchState.ERROR
+                self.last_error = f"Не удалось начать испытание: {exc}"
+                try:
+                    await self.device.stop()
+                except Exception as stop_exc:
+                    self.last_error += f"; STOP не подтверждён: {stop_exc}"
+                self.state = BenchState.ERROR
+                self.device.state = BenchState.ERROR
+                raise RuntimeError(self.last_error) from exc
+
+            self.state = BenchState.RUNNING
+            self.device.state = BenchState.RUNNING
+            return self.status()
 
     async def abort_test(self, reason: str | None = None, aborted: bool = True) -> None:
         task = self.test_task
@@ -415,19 +440,5 @@ class BenchRuntime:
         return self.logger.list_files()
 
     def export_xlsx(self, filename: str) -> bytes:
-        from openpyxl import Workbook
-
         path = self.logger.resolve(filename)
-        workbook = Workbook()
-        sheet = workbook.active
-        sheet.title = "Telemetry"
-        with path.open(newline="", encoding="utf-8") as csv_file:
-            for row in csv.reader(csv_file):
-                sheet.append(row)
-        for column in sheet.columns:
-            letter = column[0].column_letter
-            max_len = max((len(str(cell.value or "")) for cell in column), default=10)
-            sheet.column_dimensions[letter].width = min(max_len + 2, 28)
-        output = io.BytesIO()
-        workbook.save(output)
-        return output.getvalue()
+        return build_xlsx_report(path)
