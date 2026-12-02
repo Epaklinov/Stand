@@ -1,6 +1,8 @@
 import time
+from io import BytesIO
 
 from fastapi.testclient import TestClient
+from openpyxl import load_workbook
 
 from app.main import app
 
@@ -51,7 +53,10 @@ def test_manual_session_logs_and_stops() -> None:
         assert files
         newest = files[0]["name"]
         assert client.get(f"/files/{newest}").status_code == 200
-        assert client.get(f"/files/{newest}/xlsx").status_code == 200
+        xlsx = client.get(f"/files/{newest}/xlsx")
+        assert xlsx.status_code == 200
+        workbook = load_workbook(BytesIO(xlsx.content), data_only=True)
+        assert workbook.sheetnames == ["Summary", "Telemetry"]
 
 
 def test_linear_and_step_profiles_complete() -> None:
@@ -118,6 +123,21 @@ def test_manual_throttle_is_locked_during_linear_profile() -> None:
         blocked = client.post("/throttle", json={"value": 90})
         assert blocked.status_code == 409
         client.post("/test/abort")
+
+
+def test_sensor_adjustments_are_blocked_during_active_test() -> None:
+    with TestClient(app) as client:
+        assert client.post("/connect").status_code == 200
+        started = client.post("/test/start", json={"mode": "manual"})
+        assert started.status_code == 200
+
+        tare = client.post("/tare")
+        calibration = client.post("/calibrate", json={"known_grams": 500})
+        assert tare.status_code == 409
+        assert calibration.status_code == 409
+
+        stopped = client.post("/stop")
+        assert stopped.status_code == 200
 
 
 def test_serial_connect_requires_a_port() -> None:
