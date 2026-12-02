@@ -235,13 +235,24 @@ class BenchRuntime:
         if self.active_test_id:
             try:
                 await self.device.stop()
+            except Exception as exc:
+                # Never report an aborted/completed test when STOP was not confirmed.
+                self.state = BenchState.ERROR
+                self.device.state = BenchState.ERROR
+                stop_error = f"STOP не подтверждён после испытания: {exc}"
+                self.last_error = f"{reason}; {stop_error}" if reason else stop_error
+                raise RuntimeError(stop_error) from exc
             finally:
-                self.state = BenchState.ABORTED if aborted else BenchState.COMPLETED
-                self.device.state = self.state
                 self.active_test_id = None
                 self.logger.close()
-        if reason and aborted:
-            self.last_error = reason
+
+            if reason and aborted:
+                self.last_error = reason
+                self.state = BenchState.ERROR
+                self.device.state = BenchState.ERROR
+            else:
+                self.state = BenchState.ABORTED if aborted else BenchState.COMPLETED
+                self.device.state = self.state
 
     async def _run_profile(self, request: TestStartRequest) -> None:
         try:
@@ -267,8 +278,14 @@ class BenchRuntime:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            self.last_error = str(exc)
-            await self.abort_test(reason=f"Ошибка сценария: {exc}", aborted=True)
+            reason = f"Ошибка сценария: {exc}"
+            self.last_error = reason
+            try:
+                await self.abort_test(reason=reason, aborted=True)
+            except Exception as stop_exc:
+                self.last_error = f"{reason}; {stop_exc}"
+                self.state = BenchState.ERROR
+                self.device.state = BenchState.ERROR
 
     async def _finish_test(self) -> None:
         await self.device.stop()
@@ -364,12 +381,13 @@ class BenchRuntime:
 
     def status(self) -> dict:
         mode = self.device.mode
+        stop_enabled = self.device.connected and self.device.stop_enabled
         telemetry = self.latest.model_copy(update={
             "connected": self.device.connected,
             "state": self.state,
             "device_mode": mode,
             "control_enabled": self.device.control_enabled,
-            "stop_enabled": self.device.stop_enabled,
+            "stop_enabled": stop_enabled,
             "measurements_valid": self.device.connected and self.latest.measurements_valid,
         })
         return {
@@ -380,6 +398,7 @@ class BenchRuntime:
             "active_test_id": self.active_test_id,
             "last_error": self.last_error,
             "control_enabled": self.device.control_enabled,
+            "stop_enabled": stop_enabled,
             "port": getattr(self.device, "port", None),
             "simulator_only": mode == "simulator",
         }
