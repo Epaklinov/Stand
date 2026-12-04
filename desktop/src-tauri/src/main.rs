@@ -43,7 +43,9 @@ async fn save_session_export(
 
     let url = format!("http://127.0.0.1:8765/files/{filename}{suffix}");
     let client = reqwest::Client::builder()
+        .no_proxy()
         .connect_timeout(Duration::from_secs(3))
+        .timeout(Duration::from_secs(300))
         .build()
         .map_err(|error| format!("Не удалось создать HTTP-клиент экспорта: {error}"))?;
     let response = client
