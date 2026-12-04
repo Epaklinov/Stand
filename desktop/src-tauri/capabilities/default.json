@@ -2,7 +2,9 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Motor Test Bench desktop window and its bundled local API process",
-  "windows": ["main"],
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     {
@@ -14,6 +16,7 @@
           "args": true
         }
       ]
-    }
+    },
+    "shell:allow-kill"
   ]
 }
