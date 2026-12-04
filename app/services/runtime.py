@@ -22,6 +22,7 @@ class BenchRuntime:
         self.state = BenchState.DISCONNECTED
         self.latest = Telemetry()
         self.active_test_id: str | None = None
+        self.active_test_mode: TestMode | None = None
         self.last_error: str | None = None
         self.last_control_at = time.monotonic()
         self.test_started_at: float | None = None
@@ -219,6 +220,7 @@ class BenchRuntime:
 
             test_id = uuid.uuid4().hex[:12]
             self.active_test_id = test_id
+            self.active_test_mode = request.mode
             self.test_started_at = time.monotonic()
             self.last_control_at = time.monotonic()
             self.logger.start(prefix=test_id)
@@ -231,6 +233,7 @@ class BenchRuntime:
                     )
             except Exception as exc:
                 self.active_test_id = None
+                self.active_test_mode = None
                 self.test_task = None
                 self.logger.close()
                 self.state = BenchState.ERROR
@@ -269,6 +272,7 @@ class BenchRuntime:
                 raise RuntimeError(stop_error) from exc
             finally:
                 self.active_test_id = None
+                self.active_test_mode = None
                 self.logger.close()
 
             if reason and aborted:
@@ -320,6 +324,7 @@ class BenchRuntime:
             await asyncio.sleep(0.05)
         self.logger.close()
         self.active_test_id = None
+        self.active_test_mode = None
         self.state = BenchState.COMPLETED
         self.device.state = BenchState.COMPLETED
         self.test_task = None
@@ -421,6 +426,9 @@ class BenchRuntime:
             "state": self.state.value,
             "telemetry": telemetry.model_dump(mode="json"),
             "active_test_id": self.active_test_id,
+            "active_test_mode": (
+                self.active_test_mode.value if self.active_test_mode is not None else None
+            ),
             "last_error": self.last_error,
             "control_enabled": self.device.control_enabled,
             "stop_enabled": stop_enabled,
