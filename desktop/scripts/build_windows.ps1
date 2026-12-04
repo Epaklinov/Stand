@@ -29,88 +29,41 @@ $rustVersionOutput = & rustc --version
 if ($LASTEXITCODE -ne 0) {
     throw "Не удалось определить версию Rust."
 }
-$rustVersion = ($rustVersionOutput -replace '^rustc\s+', '') -replace '\s+.*
-if ([int]$rustParts[0] -lt 1 -or ([int]$rustParts[0] -eq 1 -and [int]$rustParts[1] -lt 94)) {
-    throw "Нужен Rust 1.94 или новее, найден Rust $rustVersion."
-}
-
-$target = (& rustc --print host-tuple).Trim()
-if ($LASTEXITCODE -ne 0 -or $target -ne $expectedTarget) {
-    throw "Ожидается Rust target $expectedTarget, обнаружен '$target'. Установи x64 MSVC toolchain."
-}
-
-$pythonInfo = (& python -c "import struct,sys; print('%d.%d|%d' % (sys.version_info[0], sys.version_info[1], struct.calcsize('P') * 8))").Trim()
-if ($LASTEXITCODE -ne 0) {
-    throw "Не удалось запустить Python."
-}
-$parts = $pythonInfo -split '\|'
-$pythonVersion = $parts[0]
-if ([int]$parts[1] -ne 64) {
-    throw "Нужен 64-битный Python, найден $($parts[1])-bit Python $pythonVersion."
-}
-$versionParts = $pythonVersion -split '\.'
-if ([int]$versionParts[0] -ne 3 -or [int]$versionParts[1] -lt 11) {
-    throw "Нужен Python 3.11 или новее, найден Python $pythonVersion."
-}
-
-Write-Host "Python: $pythonVersion x64"
-Write-Host "Rust: $rustVersion"
-Write-Host "Rust target: $target"
-
-Push-Location $repoRoot
-try {
-    & python -m pip install -e ".[desktop-build]"
-    if ($LASTEXITCODE -ne 0) { throw "Не удалось установить Python desktop-build зависимости." }
-
-    Push-Location $desktopDir
-    try {
-        if (-not (Test-Path (Join-Path $desktopDir "node_modules"))) {
-            & npm install
-            if ($LASTEXITCODE -ne 0) { throw "npm install завершился с ошибкой." }
-        }
-
-        & npm run desktop:build
-        if ($LASTEXITCODE -ne 0) { throw "Сборка Tauri/NSIS завершилась с ошибкой." }
-    }
-    finally {
-        Pop-Location
-    }
-}
-finally {
-    Pop-Location
-}
-
-$installerDir = Join-Path $desktopDir "src-tauri\target\release\bundle\nsis"
-Write-Host ""
-Write-Host "Сборка завершена. Поиск установщика:" -ForegroundColor Green
-Write-Host $installerDir
-$installers = @(Get-ChildItem -Path $installerDir -Filter "*-setup.exe" -File -ErrorAction SilentlyContinue)
-if ($installers.Count -eq 0) {
-    throw "Tauri завершился без NSIS setup EXE. Проверь вывод предыдущих шагов сборки."
-}
-$installers | Select-Object FullName, Length, LastWriteTime
-, ''
+$rustVersionText = $rustVersionOutput -join " "
+$rustVersion = ($rustVersionText -replace '^rustc\s+', '') -replace '\s+.*$', ''
 $rustParts = $rustVersion -split '\.'
+if ($rustParts.Count -lt 2) {
+    throw "Не удалось разобрать версию Rust: $rustVersion"
+}
 if ([int]$rustParts[0] -lt 1 -or ([int]$rustParts[0] -eq 1 -and [int]$rustParts[1] -lt 94)) {
     throw "Нужен Rust 1.94 или новее, найден Rust $rustVersion."
 }
 
-$target = (& rustc --print host-tuple).Trim()
-if ($LASTEXITCODE -ne 0 -or $target -ne $expectedTarget) {
+$targetOutput = & rustc --print host-tuple
+if ($LASTEXITCODE -ne 0) {
+    throw "Не удалось определить Rust target triple."
+}
+$target = ($targetOutput -join "").Trim()
+if ($target -ne $expectedTarget) {
     throw "Ожидается Rust target $expectedTarget, обнаружен '$target'. Установи x64 MSVC toolchain."
 }
 
-$pythonInfo = (& python -c "import struct,sys; print('%d.%d|%d' % (sys.version_info[0], sys.version_info[1], struct.calcsize('P') * 8))").Trim()
+$pythonOutput = & python -c "import struct,sys; print('%d.%d|%d' % (sys.version_info[0], sys.version_info[1], struct.calcsize('P') * 8))"
 if ($LASTEXITCODE -ne 0) {
     throw "Не удалось запустить Python."
 }
-$parts = $pythonInfo.Split("|")
-$pythonVersion = $parts[0]
-if ([int]$parts[1] -ne 64) {
-    throw "Нужен 64-битный Python, найден $($parts[1])-bit Python $pythonVersion."
+$pythonInfo = ($pythonOutput -join "").Trim()
+$pythonParts = $pythonInfo -split '\|'
+if ($pythonParts.Count -ne 2) {
+    throw "Не удалось разобрать версию и разрядность Python: $pythonInfo"
 }
-$versionParts = $pythonVersion.Split(".")
-if ([int]$versionParts[0] -ne 3 -or [int]$versionParts[1] -lt 11) {
+$pythonVersion = $pythonParts[0]
+$pythonBits = [int]$pythonParts[1]
+if ($pythonBits -ne 64) {
+    throw "Нужен 64-битный Python, найден $pythonBits-bit Python $pythonVersion."
+}
+$pythonVersionParts = $pythonVersion -split '\.'
+if ($pythonVersionParts.Count -lt 2 -or [int]$pythonVersionParts[0] -ne 3 -or [int]$pythonVersionParts[1] -lt 11) {
     throw "Нужен Python 3.11 или новее, найден Python $pythonVersion."
 }
 
@@ -121,17 +74,21 @@ Write-Host "Rust target: $target"
 Push-Location $repoRoot
 try {
     & python -m pip install -e ".[desktop-build]"
-    if ($LASTEXITCODE -ne 0) { throw "Не удалось установить Python desktop-build зависимости." }
+    if ($LASTEXITCODE -ne 0) {
+        throw "Не удалось установить Python desktop-build зависимости."
+    }
 
     Push-Location $desktopDir
     try {
-        if (-not (Test-Path (Join-Path $desktopDir "node_modules"))) {
-            & npm install
-            if ($LASTEXITCODE -ne 0) { throw "npm install завершился с ошибкой." }
+        & npm install
+        if ($LASTEXITCODE -ne 0) {
+            throw "npm install завершился с ошибкой."
         }
 
         & npm run desktop:build
-        if ($LASTEXITCODE -ne 0) { throw "Сборка Tauri/NSIS завершилась с ошибкой." }
+        if ($LASTEXITCODE -ne 0) {
+            throw "Сборка Tauri/NSIS завершилась с ошибкой."
+        }
     }
     finally {
         Pop-Location
