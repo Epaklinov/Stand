@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::path::Path;
+use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 
 #[tauri::command]
@@ -41,7 +42,13 @@ async fn save_session_export(
     }
 
     let url = format!("http://127.0.0.1:8765/files/{filename}{suffix}");
-    let response = reqwest::get(url)
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(3))
+        .build()
+        .map_err(|error| format!("Не удалось создать HTTP-клиент экспорта: {error}"))?;
+    let response = client
+        .get(url)
+        .send()
         .await
         .map_err(|error| format!("Не удалось получить файл с локального API: {error}"))?;
 
