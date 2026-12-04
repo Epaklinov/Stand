@@ -106,6 +106,7 @@ function App() {
   const operational = connected && controlEnabled && state !== "error";
   const measurementsValid = telemetry?.measurements_valid === true;
   const connectedMode = connected ? status?.device ?? mode : mode;
+  const safetyMessage = telemetry?.safety_message ?? status?.last_error;
 
   useEffect(() => {
     if (!status?.connected) return;
@@ -854,8 +855,10 @@ function App() {
                 {measurementsValid ? "VALID" : "INVALID"}
               </strong>
             </div>
-            {telemetry?.safety_message && (
-              <div className="safety-message">{telemetry.safety_message}</div>
+            {(safetyMessage || state === "error") && (
+              <div className="safety-message">
+                {safetyMessage ?? "Аварийное состояние без дополнительного описания"}
+              </div>
             )}
           </section>
 
