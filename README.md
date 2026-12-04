@@ -2,33 +2,61 @@
 
 ПО автоматизированного стенда испытания электродвигателей.
 
-> Текущий инкремент: PC application, read-only USB Serial adapter и ESP-IDF/FreeRTOS firmware skeleton.
-> Реальный привод не активируется по умолчанию. До подключения аппаратуры необходимо подтвердить распиновку, параметры ESC, пороги защиты и формат прошивки.
+> Текущий программный инкремент: desktop-приложение на React + Tauri 2, локальный FastAPI backend, симулятор, read-only USB Serial adapter и ESP-IDF/FreeRTOS firmware skeleton.
+> Реальный привод не активируется по умолчанию. Serial-подключение в текущей версии остаётся только для чтения.
 
-## Состав
+## Программная архитектура
 
-- PC application: Python, FastAPI, WebSocket, HTML/CSS/JavaScript, Chart.js.
+- Desktop UI: React + TypeScript + Vite + Recharts.
+- Native desktop shell: Tauri 2. Приложение запускается отдельным окном, без обычного браузера.
+- Local backend: Python, FastAPI, WebSocket; запускается автоматически локально на 127.0.0.1.
 - Device layer: единый интерфейс контроллера, симулятор и read-only USB Serial adapter.
-- Test engine: ручное управление, линейный профиль и ступенчатый тест.
-- Data processing: вычисление электрической мощности и удельной тяги г/Вт.
-- Storage: CSV-логи сессий; экспорт XLSX.
+- Test engine: ручной режим, линейный профиль и ступенчатый тест.
+- Data processing: электрическая мощность и удельная тяга г/Вт.
+- Storage: CSV-логи сессий; XLSX-экспорт со сводкой и исходными отсчётами.
 - Protocol: бинарные пакеты с версией, sequence number и CRC-8/ATM.
 - Firmware protocol: portable C encoder/parser and HELLO/TELEMETRY payload codec with native host tests.
 - ESP32-S3 firmware: ESP-IDF/FreeRTOS skeleton with serial, sensors, ESC and safety tasks.
 
-## Быстрый запуск
+## Быстрый запуск desktop-приложения
 
-Требуется Python 3.11+.
+Требуется Python 3.11+, Node.js и Rust toolchain для Tauri.
+
+Из корня репозитория:
 
     python -m venv .venv
-    # Windows: .venv\Scripts\activate
-    # Linux/macOS: source .venv/bin/activate
+
+Активировать окружение:
+- Windows: .venv/Scripts/activate
+- Linux/macOS: source .venv/bin/activate
+
+Установить backend:
+
     python -m pip install -e ".[dev]"
-    python -m uvicorn app.main:app --reload
 
-Откройте http://127.0.0.1:8000. Симулятор включён по умолчанию.
+Установить frontend и запустить desktop:
 
-## Основные API
+    cd desktop
+    npm install
+    npm run desktop:dev
+
+Dev launcher автоматически запускает Python API на 127.0.0.1:8765, ждёт готовности /health и открывает Tauri desktop-окно. В обычный браузер переходить не нужно.
+
+Подробности: desktop/README.md.
+
+## Сборка установщика
+
+Из корня:
+
+    python -m pip install -e ".[desktop-build]"
+
+Из desktop:
+
+    npm run desktop:build
+
+Сборка упаковывает Python backend через PyInstaller и создаёт desktop bundle через Tauri. Для каждой целевой ОС sidecar нужно собирать на соответствующей ОС/target toolchain.
+
+## Основные локальные API
 
 - GET /ports — список доступных COM/Serial-портов.
 - POST /connect — подключение симулятора или ESP32-S3 через USB Serial.
@@ -43,24 +71,29 @@
 - GET /files и GET /files/{name} — список и скачивание логов.
 - WS /ws — телеметрия и события.
 
+API доступен только на loopback-интерфейсе. Desktop-клиент использует HTTP/WebSocket к локальному процессу; публичный веб-сервер для интерфейса не запускается.
+
 ## USB Serial: текущие ограничения
 
-Serial adapter использует 230400 baud, 8N1 и draft protocol v1 из `docs/protocol.md`. Веб-интерфейс умеет перечислять порты, открыть соединение, проверить HELLO/HELLO_ACK и принимать телеметрию. Serial-режим пока только для чтения: throttle, tare, calibration и автоматические сценарии на реальном устройстве заблокированы до согласования payload с прошивкой и аппаратных испытаний. Телеметрия с SENSOR_FAULT отмечается `measurements_valid=false`: UI не рисует её как измеренные нули, а CSV сохраняет признак валидности. Команда STOP отправляется только если устройство объявило соответствующую capability. Аппаратный E-Stop обязателен независимо от ПК и UART.
+Serial adapter использует 230400 baud, 8N1 и draft protocol v1 из docs/protocol.md. Desktop-клиент умеет перечислять порты, открыть соединение, проверить HELLO/HELLO_ACK и принимать телеметрию. Serial-режим пока только для чтения: throttle, tare, calibration и автоматические сценарии на реальном устройстве заблокированы до согласования payload с прошивкой и аппаратных испытаний. Телеметрия с SENSOR_FAULT отмечается measurements_valid=false: UI не рисует её как измеренные нули, а CSV сохраняет признак валидности. Команда STOP отправляется только если устройство объявило соответствующую capability. Аппаратный E-Stop обязателен независимо от ПК и UART.
 
-Для разработки прошивки и ПК используем единый контракт из `docs/protocol.md`; изменения payload требуют обновления обеих сторон и тестов.
+Для разработки прошивки и ПК используем единый контракт из docs/protocol.md; изменения payload требуют обновления обеих сторон и локальных тестов.
 
-## Разработка
+## Локальные проверки
+
+GitHub Actions workflow в рабочей ветке отключён, чтобы не расходовать включённые в тариф Actions minutes. Проверки выполняются вручную на локальном компьютере из корня:
 
     python -m pytest -q
+    ruff check .
+
+Нативные C-тесты протокола:
+
     cc -std=c11 -Wall -Wextra -Werror -pedantic -Ifirmware/protocol firmware/protocol/mtb_protocol.c firmware/tests/test_protocol.c -o /tmp/mtb_protocol_test
     /tmp/mtb_protocol_test
     cc -std=c11 -Wall -Wextra -Werror -pedantic -Ifirmware/protocol firmware/protocol/mtb_messages.c firmware/tests/test_messages.c -o /tmp/mtb_messages_test
     /tmp/mtb_messages_test
     cc -std=c11 -Wall -Wextra -Werror -pedantic -Ifirmware/protocol firmware/protocol/mtb_safety_policy.c firmware/tests/test_safety_policy.c -o /tmp/mtb_safety_policy_test
     /tmp/mtb_safety_policy_test
-    ruff check .
-
-CI проверяет Python 3.11/3.12, три native C-набора и сборку ESP32-S3 на ESP-IDF 5.5.6. Подробности: docs/architecture.md, docs/protocol.md, docs/hardware-review.md и firmware/esp-idf/README.md.
 
 ## Ограничения безопасности
 
