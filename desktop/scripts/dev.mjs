@@ -1,0 +1,105 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const scriptDirectory = path.dirname(fileURLToPath(import.meta.url));
+const desktopDirectory = path.resolve(scriptDirectory, "..");
+const repositoryRoot = path.resolve(desktopDirectory, "..");
+const host = "127.0.0.1";
+const port = "8765";
+const healthUrl = "http://" + host + ":" + port + "/health";
+
+function pythonCommand() {
+  if (process.env.MTB_PYTHON) {
+    return { command: process.env.MTB_PYTHON, prefix: [] };
+  }
+
+  const virtualEnvironmentPython = path.join(
+    repositoryRoot,
+    ".venv",
+    process.platform === "win32" ? "Scripts/python.exe" : "bin/python",
+  );
+  if (existsSync(virtualEnvironmentPython)) {
+    return { command: virtualEnvironmentPython, prefix: [] };
+  }
+
+  return {
+    command: process.platform === "win32" ? "py" : "python3",
+    prefix: process.platform === "win32" ? ["-3.11"] : [],
+  };
+}
+
+const python = pythonCommand();
+const backend = spawn(
+  python.command,
+  [...python.prefix, "-m", "app.launcher", "--host", host, "--port", port],
+  {
+    cwd: repositoryRoot,
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      MTB_HOST: host,
+      MTB_PORT: port,
+      MTB_DATA_DIR: path.join(repositoryRoot, "data"),
+    },
+  },
+);
+
+let stopping = false;
+
+async function waitForBackend() {
+  const deadline = Date.now() + 20_000;
+  while (Date.now() < deadline) {
+    if (backend.exitCode !== null) {
+      throw new Error("Python backend завершился с кодом " + backend.exitCode);
+    }
+    try {
+      const response = await fetch(healthUrl);
+      if (response.ok) return;
+    } catch {
+      // The local API may need a moment to initialise.
+    }
+    await new Promise((resolve) => setTimeout(resolve, 300));
+  }
+  throw new Error("Python backend не ответил на /health за 20 секунд");
+}
+
+function stopBackend() {
+  if (stopping) return;
+  stopping = true;
+  if (backend.exitCode === null) backend.kill();
+}
+
+process.on("SIGINT", stopBackend);
+process.on("SIGTERM", stopBackend);
+backend.on("error", (error) => {
+  console.error("Не удалось запустить Python backend:", error);
+  process.exitCode = 1;
+});
+
+try {
+  await waitForBackend();
+  console.log("Motor Test Bench API доступен: " + healthUrl);
+
+  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+  const desktop = spawn(npm, ["run", "tauri", "--", "dev"], {
+    cwd: desktopDirectory,
+    stdio: "inherit",
+    env: { ...process.env, MTB_API_BASE_URL: "http://" + host + ":" + port },
+  });
+
+  desktop.on("exit", (code) => {
+    stopBackend();
+    process.exitCode = code ?? 0;
+  });
+  desktop.on("error", (error) => {
+    console.error("Не удалось запустить Tauri:", error);
+    stopBackend();
+    process.exitCode = 1;
+  });
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  stopBackend();
+  process.exitCode = 1;
+}
