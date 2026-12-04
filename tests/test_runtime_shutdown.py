@@ -38,6 +38,14 @@ def test_disconnect_closes_device_but_keeps_error_when_stop_ack_missing(tmp_path
         device = StopAckFailureDevice()
         runtime.device = device
         runtime.state = BenchState.READY
+        runtime.latest = models.Telemetry(
+            connected=True,
+            actual_throttle=42.0,
+            commanded_throttle=45.0,
+            armed=True,
+            esc_output_active=True,
+            measurements_valid=True,
+        )
 
         status = await runtime.disconnect()
 
@@ -45,8 +53,11 @@ def test_disconnect_closes_device_but_keeps_error_when_stop_ack_missing(tmp_path
         assert status["connected"] is False
         assert status["state"] == BenchState.ERROR.value
         assert "STOP ACK timeout" in status["last_error"]
-        assert status["telemetry"]["actual_throttle"] == 0.0
-        assert status["telemetry"]["armed"] is False
+        assert status["telemetry"]["actual_throttle"] == 42.0
+        assert status["telemetry"]["commanded_throttle"] == 45.0
+        assert status["telemetry"]["armed"] is True
+        assert status["telemetry"]["esc_output_active"] is True
+        assert status["telemetry"]["measurements_valid"] is False
 
         await runtime.close()
 
