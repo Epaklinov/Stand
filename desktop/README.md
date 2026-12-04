@@ -61,9 +61,22 @@ React отвечает за интерфейс оператора. Python/FastAP
 
 ## Проверки без GitHub Actions
 
-Чтобы не расходовать GitHub Actions minutes, workflow CI в этой ветке отключён удалением .github/workflows/ci.yml. Тесты запускаются локально из корня:
+Чтобы не расходовать GitHub Actions minutes, workflow CI в этой ветке отключён удалением .github/workflows/ci.yml. Проверки выполняются локально.
+
+Из корня репозитория:
 
     python -m pytest -q
     ruff check .
 
-Нативные C-тесты протокола запускаются командами из корневого README. Сборка Tauri/PyInstaller также выполняется локально.
+Нативные C-тесты протокола запускаются командами из корневого README.
+
+Проверка React/TypeScript без упаковки приложения, из папки desktop:
+
+    npm install
+    npm run build
+
+Полная локальная сборка Tauri/PyInstaller:
+
+    npm run desktop:build
+
+Эти команды запускаются на твоём компьютере и не используют GitHub Actions.
