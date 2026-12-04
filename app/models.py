@@ -95,6 +95,7 @@ class StatusResponse(BaseModel):
     state: BenchState
     telemetry: Telemetry
     active_test_id: str | None = None
+    active_test_mode: TestMode | None = None
     last_error: str | None = None
     control_enabled: bool = False
     stop_enabled: bool = False
