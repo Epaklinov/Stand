@@ -53,7 +53,7 @@ React отвечает за интерфейс оператора. Python/FastAP
 
     npm run desktop:build:windows
 
-PowerShell-скрипт проверяет ОС, Python, Node.js, Rust/Cargo и target triple. Далее он устанавливает PyInstaller extra, генерирует иконки, собирает Python sidecar с параметром --noconsole, проверяет PE x64 architecture и запускает Tauri NSIS bundler.
+PowerShell-скрипт проверяет ОС, 64-битность Python, Node.js, Rust 1.94+, Cargo, cl/link и target triple. Далее он устанавливает PyInstaller extra, генерирует иконки, собирает Python sidecar с параметром --noconsole, проверяет PE x64 architecture и запускает Tauri NSIS bundler. Если NSIS не установлен, Tauri CLI может скачать его при первой сборке.
 
 Ожидаемый каталог результата:
 
