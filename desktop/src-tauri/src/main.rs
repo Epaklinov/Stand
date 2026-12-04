@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::path::Path;
+use tokio::io::AsyncWriteExt;
 
 #[tauri::command]
 async fn save_session_export(
@@ -51,14 +52,25 @@ async fn save_session_export(
         ));
     }
 
-    let content = response
-        .bytes()
+    let mut response = response;
+    let mut file = tokio::fs::File::create(target)
         .await
-        .map_err(|error| format!("Не удалось прочитать файл экспорта: {error}"))?;
+        .map_err(|error| format!("Не удалось открыть файл для записи: {error}"))?;
 
-    tokio::fs::write(target, content)
+    while let Some(chunk) = response
+        .chunk()
         .await
-        .map_err(|error| format!("Не удалось сохранить файл: {error}"))
+        .map_err(|error| format!("Ошибка чтения потока экспорта: {error}"))?
+    {
+        file.write_all(&chunk)
+            .await
+            .map_err(|error| format!("Не удалось записать файл экспорта: {error}"))?;
+    }
+
+    file.flush()
+        .await
+        .map_err(|error| format!("Не удалось завершить запись файла: {error}"))?;
+    Ok(())
 }
 
 fn main() {
