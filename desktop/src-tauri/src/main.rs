@@ -1,30 +1,71 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::fs;
 use std::path::Path;
 
 #[tauri::command]
-fn write_export(path: String, contents: Vec<u8>) -> Result<(), String> {
+async fn save_session_export(
+    path: String,
+    filename: String,
+    format: String,
+) -> Result<(), String> {
+    let source = Path::new(&filename);
+    let stem = source
+        .file_stem()
+        .and_then(|value| value.to_str())
+        .ok_or_else(|| "Некорректное имя файла".to_string())?;
+
+    if source.extension().and_then(|value| value.to_str()) != Some("csv")
+        || stem.is_empty()
+        || !stem
+            .chars()
+            .all(|character| character.is_ascii_alphanumeric() || character == '_' || character == '-')
+    {
+        return Err("Недопустимое имя файла сессии".to_string());
+    }
+
+    let suffix = match format.as_str() {
+        "csv" => "",
+        "xlsx" => "/xlsx",
+        _ => return Err("Разрешён экспорт только в CSV или XLSX".to_string()),
+    };
+
     let target = Path::new(&path);
-    let extension = target
+    let target_extension = target
         .extension()
         .and_then(|value| value.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-
-    if extension != "csv" && extension != "xlsx" {
-        return Err("Разрешён экспорт только в CSV или XLSX".to_string());
+    if target_extension != format {
+        return Err("Расширение файла не соответствует выбранному формату".to_string());
     }
 
-    fs::write(target, contents)
-        .map_err(|error| format!("Не удалось записать файл: {error}"))
+    let url = format!("http://127.0.0.1:8765/files/{filename}{suffix}");
+    let response = reqwest::get(url)
+        .await
+        .map_err(|error| format!("Не удалось получить файл с локального API: {error}"))?;
+
+    if !response.status().is_success() {
+        return Err(format!(
+            "Локальный API вернул ошибку экспорта: HTTP {}",
+            response.status()
+        ));
+    }
+
+    let content = response
+        .bytes()
+        .await
+        .map_err(|error| format!("Не удалось прочитать файл экспорта: {error}"))?;
+
+    tokio::fs::write(target, content)
+        .await
+        .map_err(|error| format!("Не удалось сохранить файл: {error}"))
 }
 
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![write_export])
+        .invoke_handler(tauri::generate_handler![save_session_export])
         .run(tauri::generate_context!())
         .expect("failed to run Motor Test Bench desktop application");
 }
