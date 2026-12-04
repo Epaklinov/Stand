@@ -111,6 +111,11 @@ export function useBench() {
     const boot = async () => {
       try {
         cleanupBackend = await startPackagedBackend();
+        if (disposed) {
+          await cleanupBackend();
+          cleanupBackend = undefined;
+          return;
+        }
         const deadline = Date.now() + 20_000;
         let lastError: unknown = null;
 
