@@ -104,6 +104,13 @@ function App() {
   const activeTestMode = status?.active_test_mode ?? null;
   const state = status?.state ?? "disconnected";
   const measurementsValid = telemetry?.measurements_valid === true;
+  const connectedMode = connected ? status?.device ?? mode : mode;
+
+  useEffect(() => {
+    if (!status?.connected) return;
+    setMode(status.device);
+    if (status.port) setSelectedPort(status.port);
+  }, [status?.connected, status?.device, status?.port]);
 
   useEffect(() => {
     if (!telemetry || telemetry.timestamp === lastSampleTimestamp.current) return;
@@ -222,7 +229,7 @@ function App() {
     void runAction("calibrate", () => bench.calibrate(knownGrams));
   };
 
-  const serialReadOnly = mode === "serial" && connected && !controlEnabled;
+  const serialReadOnly = connectedMode === "serial" && connected && !controlEnabled;
   const stateTone =
     state === "error"
       ? "danger"
@@ -780,7 +787,7 @@ function App() {
                 <>
                   <CheckCircle2 size={16} />
                   <span>
-                    {mode === "simulator"
+                    {connectedMode === "simulator"
                       ? "Симулятор. Синтетические данные не характеризуют реальный двигатель."
                       : "Управление доступно только в разрешённом режиме контроллера."}
                   </span>
