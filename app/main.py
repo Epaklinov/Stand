@@ -5,7 +5,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, Response
 
 from app.devices.serial import serial_ports
 from app.models import CalibrationRequest, ConnectRequest, TestStartRequest, ThrottleRequest
@@ -44,6 +44,21 @@ app.add_middleware(
     allow_headers=["*"],
     allow_credentials=False,
 )
+
+
+@app.middleware("http")
+async def restrict_http_origins(request, call_next):
+    origin = request.headers.get("origin")
+    if (
+        request.method != "OPTIONS"
+        and origin
+        and origin not in DESKTOP_ORIGINS
+    ):
+        return JSONResponse(
+            status_code=403,
+            content={"detail": "Origin is not allowed for the local desktop API"},
+        )
+    return await call_next(request)
 
 
 def get_runtime() -> BenchRuntime:
