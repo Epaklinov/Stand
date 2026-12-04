@@ -2,7 +2,7 @@
 
 Первая целевая сборка — **Windows x64**, отдельное desktop-приложение на React + TypeScript + Tauri 2. Пользователь получает NSIS-установщик EXE; запускать браузер, Python или Node.js после установки не требуется.
 
-React отвечает за интерфейс оператора. Python/FastAPI работает локально как sidecar, который Tauri запускает и завершает вместе с приложением. CSV/XLSX экспорт использует системный диалог сохранения, а Rust записывает данные потоково прямо на диск.
+React отвечает за интерфейс оператора. Python/FastAPI работает локально как sidecar, который Tauri запускает и завершает вместе с приложением. CSV/XLSX экспорт использует системный диалог сохранения. Rust забирает данные с loopback API напрямую на диск потоками, без WebView IPC; запись сначала идёт во временный файл, который получает итоговое имя только после полного успешного сохранения.
 
 ## Требования для сборки
 
@@ -53,7 +53,7 @@ React отвечает за интерфейс оператора. Python/FastAP
 
     npm run desktop:build:windows
 
-PowerShell-скрипт проверяет ОС, 64-битность Python, Node.js, Rust 1.94+, Cargo, cl/link и target triple. Далее он устанавливает PyInstaller extra, генерирует иконки, собирает Python sidecar с параметром --noconsole, проверяет PE x64 architecture и запускает Tauri NSIS bundler. Если NSIS не установлен, Tauri CLI может скачать его при первой сборке.
+PowerShell-скрипт проверяет ОС, 64-битность Python, Node.js, Rust 1.94+, Cargo, cl/link и target triple. Далее он устанавливает PyInstaller extra, генерирует иконки, собирает Python sidecar с параметром --noconsole, явно включает Uvicorn HTTP/WebSocket backends, проверяет PE x64 architecture и запускает Tauri NSIS bundler. Если NSIS не установлен, Tauri CLI может скачать его при первой сборке.
 
 Ожидаемый каталог результата:
 
