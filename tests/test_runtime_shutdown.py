@@ -104,6 +104,7 @@ def test_profile_error_and_missing_stop_ack_latch_runtime_error(tmp_path: Path) 
         status = runtime.status()
         assert status["state"] == BenchState.ERROR.value
         assert status["active_test_id"] is None
+        assert status["active_test_mode"] is None
         assert "profile command failed" in status["last_error"]
         assert "STOP не подтверждён" in status["last_error"]
         assert runtime.logger.active is False
@@ -155,6 +156,7 @@ def test_manual_start_failure_rolls_back_session_and_latches_error(tmp_path: Pat
         assert device.stopped is True
         assert status["state"] == BenchState.ERROR.value
         assert status["active_test_id"] is None
+        assert status["active_test_mode"] is None
         assert runtime.logger.active is False
 
         await runtime.close()
