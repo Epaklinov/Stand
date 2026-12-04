@@ -36,8 +36,8 @@ if ($LASTEXITCODE -ne 0) {
 }
 $parts = $pythonInfo.Split("|")
 $pythonVersion = $parts[0]
-if ([int]$parts[2] -ne 64) {
-    throw "Нужен 64-битный Python, найден $($parts[2])-bit Python $pythonVersion."
+if ([int]$parts[1] -ne 64) {
+    throw "Нужен 64-битный Python, найден $($parts[1])-bit Python $pythonVersion."
 }
 $versionParts = $pythonVersion.Split(".")
 if ([int]$versionParts[0] -ne 3 -or [int]$versionParts[1] -lt 11) {
