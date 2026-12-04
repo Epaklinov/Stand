@@ -2,12 +2,10 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Activity,
   AlertTriangle,
-  ArrowDownToLine,
   BatteryCharging,
   CheckCircle2,
   CircleGauge,
   Cpu,
-  Download,
   FileSpreadsheet,
   Gauge,
   Link2,
@@ -29,8 +27,9 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import type { LucideIcon } from "lucide-react";
 import { useBench } from "./hooks/useBench";
-import type { BenchState, ChartPoint, SystemEvent, Telemetry } from "./types";
+import type { BenchState, ChartPoint, TestStartRequest } from "./types";
 
 const stateLabels: Record<BenchState, string> = {
   disconnected: "Не подключён",
@@ -67,7 +66,7 @@ function MetricCard({
   label: string;
   value: string;
   unit: string;
-  icon: typeof Gauge;
+  icon: LucideIcon;
   tone?: "blue" | "green" | "amber" | "violet";
 }) {
   return (
@@ -79,22 +78,6 @@ function MetricCard({
       <div className="metric-value">{value}</div>
       <div className="metric-unit">{unit}</div>
     </article>
-  );
-}
-
-function EventRow({ event }: { event: SystemEvent }) {
-  const Icon =
-    event.kind === "error"
-      ? AlertTriangle
-      : event.kind === "success"
-        ? CheckCircle2
-        : Activity;
-  return (
-    <div className={`event-row event-${event.kind}`}>
-      <Icon size={14} />
-      <time>{event.time}</time>
-      <span>{event.message}</span>
-    </div>
   );
 }
 
@@ -169,7 +152,7 @@ function App() {
   };
 
   const handleStart = () => {
-    const request = {
+    const request: TestStartRequest = {
       mode: testMode,
       duration_seconds: Number(duration),
       target_throttle_percent: Number(targetThrottle),
@@ -664,7 +647,10 @@ function App() {
 
             <button
               className="button button-stop"
-              onClick={() => void runAction("stop", bench.stop)}
+              onClick={() => void runAction("stop", async () => {
+                await bench.stop();
+                setActiveTestMode(null);
+              })}
               disabled={!connected || !stopEnabled || busy !== null}
             >
               <Square size={15} fill="currentColor" /> STOP
