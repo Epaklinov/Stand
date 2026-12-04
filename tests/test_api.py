@@ -159,3 +159,34 @@ def test_ports_endpoint_has_expected_shape() -> None:
         payload = response.json()
         assert "available" in payload
         assert isinstance(payload["ports"], list)
+
+
+def test_root_is_native_desktop_api_not_browser_frontend() -> None:
+    with TestClient(app) as client:
+        response = client.get("/")
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("application/json")
+        assert response.json()["client"] == "native-desktop"
+
+
+def test_api_cors_allows_desktop_origin_but_not_arbitrary_web_origins() -> None:
+    with TestClient(app) as client:
+        allowed = client.options(
+            "/status",
+            headers={
+                "Origin": "http://127.0.0.1:1420",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        assert allowed.status_code == 200
+        assert allowed.headers["access-control-allow-origin"] == "http://127.0.0.1:1420"
+
+        rejected = client.options(
+            "/status",
+            headers={
+                "Origin": "https://example.invalid",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        assert rejected.status_code == 400
+        assert "access-control-allow-origin" not in rejected.headers
