@@ -84,4 +84,8 @@ $installerDir = Join-Path $desktopDir "src-tauri\target\release\bundle\nsis"
 Write-Host ""
 Write-Host "Сборка завершена. Поиск установщика:" -ForegroundColor Green
 Write-Host $installerDir
-Get-ChildItem -Path $installerDir -Filter "*-setup.exe" -File | Select-Object FullName, Length, LastWriteTime
+$installers = @(Get-ChildItem -Path $installerDir -Filter "*-setup.exe" -File -ErrorAction SilentlyContinue)
+if ($installers.Count -eq 0) {
+    throw "Tauri завершился без NSIS setup EXE. Проверь вывод предыдущих шагов сборки."
+}
+$installers | Select-Object FullName, Length, LastWriteTime
