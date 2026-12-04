@@ -61,6 +61,8 @@ PowerShell-скрипт проверяет ОС, Python, Node.js, Rust/Cargo и 
 
 Файл установщика имеет суффикс -setup.exe. Установка рассчитана на текущего пользователя и не требует прав администратора. Установщик использует WebView2 download bootstrapper: если WebView2 Runtime уже есть в Windows, повторно загружать его не требуется; если отсутствует, для установки WebView2 понадобится интернет.
 
+Первый установщик пока не подписан сертификатом издателя. При запуске Windows может показать предупреждение SmartScreen или Unknown Publisher. Для публичного распространения позже понадобится code-signing certificate.
+
 Для пересборки после изменения Python, Rust или React-кода повтори команду сборки. Артефакты лежат в desktop/src-tauri/target, desktop/.backend-build и desktop/src-tauri/binaries; они исключены из Git.
 
 ## Логи установленного приложения
