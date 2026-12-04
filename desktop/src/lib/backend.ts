@@ -4,6 +4,12 @@ import { Command } from "@tauri-apps/plugin-shell";
 
 export type BackendCleanup = () => Promise<void>;
 
+function notifyBackendExit(message: string): void {
+  window.dispatchEvent(
+    new CustomEvent("mtb-backend-exit", { detail: { message } }),
+  );
+}
+
 export async function startPackagedBackend(): Promise<BackendCleanup> {
   if (!isTauri() || import.meta.env.DEV) {
     return async () => undefined;
@@ -18,12 +24,28 @@ export async function startPackagedBackend(): Promise<BackendCleanup> {
       MTB_LOG_LEVEL: "warning",
     },
   });
-  const child = await command.spawn();
   let stopped = false;
+
+  command.on("close", (event) => {
+    if (!stopped) {
+      notifyBackendExit(
+        `Локальный Python backend завершился (code=${event.code ?? "null"}, signal=${event.signal ?? "none"})`,
+      );
+    }
+  });
+  command.on("error", (error) => {
+    if (!stopped) {
+      notifyBackendExit(`Ошибка процесса Python backend: ${String(error)}`);
+    }
+  });
+
+  const child = await command.spawn();
 
   const cleanup = async () => {
     if (stopped) return;
     stopped = true;
+    command.removeAllListeners("close");
+    command.removeAllListeners("error");
     try {
       await child.kill();
     } catch {
