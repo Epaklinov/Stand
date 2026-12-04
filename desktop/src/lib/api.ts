@@ -93,17 +93,8 @@ export async function downloadSessionFile(
   filename: string,
   format: "csv" | "xlsx",
 ): Promise<string | null> {
-  const safeName = encodeURIComponent(filename);
-  const suffix = format === "xlsx" ? "/xlsx" : "";
-  const response = await fetch(`${API_BASE}/files/${safeName}${suffix}`);
-
-  if (!response.ok) {
-    throw new Error(`Не удалось получить файл: HTTP ${response.status}`);
-  }
-
   const suggestedName =
     format === "xlsx" ? filename.replace(/\.csv$/i, ".xlsx") : filename;
-  const blob = await response.blob();
 
   if (isTauri()) {
     const path = await save({
@@ -118,12 +109,20 @@ export async function downloadSessionFile(
     });
     if (!path) return null;
 
-    const bytes = Array.from(new Uint8Array(await blob.arrayBuffer()));
-    await invoke<void>("write_export", { path, contents: bytes });
+    // The Rust command streams the file from the loopback API. Large logs never
+    // travel through the WebView IPC bridge as JSON byte arrays.
+    await invoke<void>("save_session_export", { path, filename, format });
     return path;
   }
 
-  // Development fallback for a plain Vite preview. The normal workflow is Tauri.
+  const safeName = encodeURIComponent(filename);
+  const suffix = format === "xlsx" ? "/xlsx" : "";
+  const response = await fetch(`${API_BASE}/files/${safeName}${suffix}`);
+  if (!response.ok) {
+    throw new Error(`Не удалось получить файл: HTTP ${response.status}`);
+  }
+
+  const blob = await response.blob();
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = url;
