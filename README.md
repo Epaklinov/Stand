@@ -72,20 +72,26 @@ Serial adapter использует 230400 baud, 8N1 и draft protocol v1 из d
 
 ## Локальные проверки
 
-GitHub Actions workflow в рабочей ветке отключён, чтобы не расходовать включённые в тариф Actions minutes. Проверки выполняются вручную на локальном компьютере из корня:
+В main и feat/pc-app-simulator отсутствуют файлы .github/workflows; автоматический GitHub Actions CI не запускается. Проверки выполняются вручную на локальном компьютере из корня:
 
     python -m pytest -q
     ruff check .
 
-Нативные C-тесты протокола:
+Нативные C-тесты протокола на Windows запускаются из Developer PowerShell for Visual Studio 2022:
 
-    cc -std=c11 -Wall -Wextra -Werror -pedantic -Ifirmware/protocol firmware/protocol/mtb_protocol.c firmware/tests/test_protocol.c -o /tmp/mtb_protocol_test
-    /tmp/mtb_protocol_test
-    cc -std=c11 -Wall -Wextra -Werror -pedantic -Ifirmware/protocol firmware/protocol/mtb_messages.c firmware/tests/test_messages.c -o /tmp/mtb_messages_test
-    /tmp/mtb_messages_test
-    cc -std=c11 -Wall -Wextra -Werror -pedantic -Ifirmware/protocol firmware/protocol/mtb_safety_policy.c firmware/tests/test_safety_policy.c -o /tmp/mtb_safety_policy_test
-    /tmp/mtb_safety_policy_test
+    $testDir = Join-Path $env:TEMP "mtb-c-tests"
+    New-Item -ItemType Directory -Force $testDir | Out-Null
 
+    cl /nologo /W4 /WX /std:c11 /Ifirmware\protocol /Fe"$testDir\test_protocol.exe" firmware\protocol\mtb_protocol.c firmware\tests\test_protocol.c
+    & "$testDir\test_protocol.exe"
+
+    cl /nologo /W4 /WX /std:c11 /Ifirmware\protocol /Fe"$testDir\test_messages.exe" firmware\protocol\mtb_messages.c firmware\tests\test_messages.c
+    & "$testDir\test_messages.exe"
+
+    cl /nologo /W4 /WX /std:c11 /Ifirmware\protocol /Fe"$testDir\test_safety_policy.exe" firmware\protocol\mtb_safety_policy.c firmware\tests\test_safety_policy.c
+    & "$testDir\test_safety_policy.exe"
+
+На Linux/macOS те же тесты можно собрать совместимым C11 compiler (например, cc); выходные пути адаптируй под свою ОС.
 ## Ограничения безопасности
 
 Программные STOP/E-STOP — не замена аппаратному аварийному контуру. Первые испытания реального двигателя выполняются только после проверки аппаратной схемы, независимого отключения привода, ограничений тока/температуры/времени и безопасной механической защиты. Текущая версия предназначена для симуляции и не является разрешением на запуск реального двигателя.
