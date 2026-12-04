@@ -4,10 +4,9 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse, Response
-from fastapi.staticfiles import StaticFiles
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, Response
 
-from app.config import PROJECT_ROOT
 from app.devices.serial import serial_ports
 from app.models import CalibrationRequest, ConnectRequest, TestStartRequest, ThrottleRequest
 from app.services.runtime import BenchRuntime
@@ -30,16 +29,34 @@ app = FastAPI(
     description="PC application and simulator for an automated motor test bench",
     lifespan=lifespan,
 )
-app.mount("/static", StaticFiles(directory=PROJECT_ROOT / "app" / "static"), name="static")
+DESKTOP_ORIGINS = {
+    "tauri://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+    "http://localhost:1420",
+    "http://127.0.0.1:1420",
+}
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=sorted(DESKTOP_ORIGINS),
+    allow_methods=["*"],
+    allow_headers=["*"],
+    allow_credentials=False,
+)
 
 
 def get_runtime() -> BenchRuntime:
     return app.state.runtime
 
 
-@app.get("/", response_class=HTMLResponse)
-async def index() -> FileResponse:
-    return FileResponse(PROJECT_ROOT / "app" / "templates" / "index.html")
+@app.get("/")
+async def index() -> dict:
+    return {
+        "service": "motor-test-bench",
+        "client": "native-desktop",
+        "api_version": app.version,
+    }
 
 
 @app.get("/health")
@@ -149,6 +166,10 @@ async def file_download(name: str) -> FileResponse:
 
 @app.websocket("/ws")
 async def websocket_telemetry(websocket: WebSocket) -> None:
+    origin = websocket.headers.get("origin")
+    if origin and origin not in DESKTOP_ORIGINS:
+        await websocket.close(code=1008)
+        return
     await websocket.accept()
     runtime = get_runtime()
     queue = runtime.subscribe()
