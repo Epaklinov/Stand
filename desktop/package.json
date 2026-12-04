@@ -9,7 +9,8 @@
     "preview": "vite preview --host 127.0.0.1",
     "tauri": "tauri",
     "desktop:dev": "node scripts/dev.mjs",
-    "desktop:build": "python scripts/build_backend.py && npm run tauri -- build"
+    "desktop:icons": "npm run tauri -- icon app-icon.svg",
+    "desktop:build": "npm run desktop:icons && python scripts/build_backend.py && npm run tauri -- build"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",
