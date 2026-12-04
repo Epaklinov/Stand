@@ -114,7 +114,6 @@ def test_profile_error_and_missing_stop_ack_latch_runtime_error(tmp_path: Path) 
     asyncio.run(scenario())
 
 
-
 class ManualStartFailureDevice:
     mode = "simulator"
     control_enabled = True
