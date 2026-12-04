@@ -182,11 +182,13 @@ export function useBench() {
       socket = new WebSocket(WEBSOCKET_URL);
 
       socket.onopen = () => {
+        if (disposed) return;
         retryDelay = 800;
         setSocketConnected(true);
       };
 
       socket.onmessage = (event) => {
+        if (disposed) return;
         try {
           const message = JSON.parse(event.data) as {
             event: string;
@@ -227,12 +229,12 @@ export function useBench() {
       };
 
       socket.onerror = () => {
-        setSocketConnected(false);
+        if (!disposed) setSocketConnected(false);
       };
 
       socket.onclose = () => {
-        setSocketConnected(false);
         if (!disposed) {
+          setSocketConnected(false);
           retryTimer = setTimeout(openSocket, retryDelay);
           retryDelay = Math.min(Math.round(retryDelay * 1.7), 8_000);
         }
@@ -259,7 +261,6 @@ export function useBench() {
       window.clearInterval(statusTimer);
       if (retryTimer) clearTimeout(retryTimer);
       socket?.close();
-      setSocketConnected(false);
     };
   }, [backendReady, addEvent, applyStatus, refreshFiles, refreshPorts]);
 
