@@ -185,6 +185,13 @@ def test_api_cors_allows_desktop_origin_but_not_arbitrary_web_origins() -> None:
         assert allowed.status_code == 200
         assert allowed.headers["access-control-allow-origin"] == "http://127.0.0.1:1420"
 
+        allowed_get = client.get(
+            "/health",
+            headers={"Origin": "http://127.0.0.1:1420"},
+        )
+        assert allowed_get.status_code == 200
+        assert allowed_get.headers["access-control-allow-origin"] == "http://127.0.0.1:1420"
+
         rejected = client.options(
             "/status",
             headers={
@@ -194,3 +201,9 @@ def test_api_cors_allows_desktop_origin_but_not_arbitrary_web_origins() -> None:
         )
         assert rejected.status_code == 400
         assert "access-control-allow-origin" not in rejected.headers
+
+        rejected_request = client.get(
+            "/health",
+            headers={"Origin": "https://example.invalid"},
+        )
+        assert rejected_request.status_code == 403
