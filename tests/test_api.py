@@ -29,6 +29,10 @@ def test_health_and_simulator_flow() -> None:
         assert disconnected.json()["connected"] is False
         assert disconnected.json()["stop_enabled"] is False
         assert disconnected.json()["telemetry"]["measurements_valid"] is False
+        assert disconnected.json()["telemetry"]["actual_throttle"] == 0.0
+        assert disconnected.json()["telemetry"]["commanded_throttle"] == 0.0
+        assert disconnected.json()["telemetry"]["armed"] is False
+        assert disconnected.json()["telemetry"]["esc_output_active"] is False
 
 
 def test_rejects_out_of_range_throttle() -> None:
