@@ -82,12 +82,18 @@ try {
   await waitForBackend();
   console.log("Motor Test Bench API доступен: " + healthUrl);
 
-  const npm = process.platform === "win32" ? "npm.cmd" : "npm";
-  const desktop = spawn(npm, ["run", "tauri", "--", "dev"], {
-    cwd: desktopDirectory,
-    stdio: "inherit",
-    env: { ...process.env, MTB_API_BASE_URL: "http://" + host + ":" + port },
-  });
+  const isWindows = process.platform === "win32";
+  const desktop = spawn(
+    isWindows ? "cmd.exe" : "npm",
+    isWindows
+      ? ["/d", "/s", "/c", "npm run tauri -- dev"]
+      : ["run", "tauri", "--", "dev"],
+    {
+      cwd: desktopDirectory,
+      stdio: "inherit",
+      env: { ...process.env, MTB_API_BASE_URL: "http://" + host + ":" + port },
+    },
+  );
 
   desktop.on("exit", (code) => {
     stopBackend();
