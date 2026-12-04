@@ -9,7 +9,7 @@ React отвечает за интерфейс оператора. Python/FastAP
 - Windows 10/11 x64.
 - Python 3.11+ x64.
 - Node.js LTS с npm.
-- Rust stable для x86_64-pc-windows-msvc.
+- Rust stable 1.94+ для x86_64-pc-windows-msvc.
 - Visual Studio Build Tools 2022 с workload Desktop development with C++, MSVC и Windows SDK. Сборку запускай из Developer PowerShell for VS 2022, чтобы cl.exe и link.exe были в PATH.
 - WebView2 Runtime для запуска dev-приложения. Установщик проверяет его наличие и при необходимости запускает загрузку bootstrapper.
 
