@@ -1,6 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 
@@ -59,25 +59,43 @@ async fn save_session_export(
         ));
     }
 
-    let mut response = response;
-    let mut file = tokio::fs::File::create(target)
-        .await
-        .map_err(|error| format!("Не удалось открыть файл для записи: {error}"))?;
+    let mut temporary_path: PathBuf = target.to_path_buf();
+    let temporary_extension = format!("{format}.partial");
+    temporary_path.set_extension(temporary_extension);
 
-    while let Some(chunk) = response
-        .chunk()
-        .await
-        .map_err(|error| format!("Ошибка чтения потока экспорта: {error}"))?
-    {
-        file.write_all(&chunk)
+    let write_result: Result<(), String> = async {
+        let mut response = response;
+        let mut file = tokio::fs::File::create(&temporary_path)
             .await
-            .map_err(|error| format!("Не удалось записать файл экспорта: {error}"))?;
+            .map_err(|error| format!("Не удалось открыть временный файл: {error}"))?;
+
+        while let Some(chunk) = response
+            .chunk()
+            .await
+            .map_err(|error| format!("Ошибка чтения потока экспорта: {error}"))?
+        {
+            file.write_all(&chunk)
+                .await
+                .map_err(|error| format!("Не удалось записать файл экспорта: {error}"))?;
+        }
+
+        file.flush()
+            .await
+            .map_err(|error| format!("Не удалось завершить запись файла: {error}"))?;
+        drop(file);
+
+        tokio::fs::rename(&temporary_path, target)
+            .await
+            .map_err(|error| format!("Не удалось завершить сохранение файла: {error}"))?;
+        Ok(())
+    }
+    .await;
+
+    if write_result.is_err() {
+        let _ = tokio::fs::remove_file(&temporary_path).await;
     }
 
-    file.flush()
-        .await
-        .map_err(|error| format!("Не удалось завершить запись файла: {error}"))?;
-    Ok(())
+    write_result
 }
 
 fn main() {
