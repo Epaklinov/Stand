@@ -129,14 +129,20 @@ class BenchRuntime:
             self.state = BenchState.ERROR if stop_error else BenchState.DISCONNECTED
             if stop_error:
                 self.last_error = stop_error
-            self.latest = self.latest.model_copy(update={
+            disconnect_updates = {
                 "connected": False,
                 "state": self.state,
                 "measurements_valid": False,
-                "armed": False,
-                "commanded_throttle": 0.0,
-                "actual_throttle": 0.0,
-            })
+            }
+            if stop_error is None:
+                # Only clear output telemetry after the device positively acknowledged STOP.
+                disconnect_updates.update({
+                    "armed": False,
+                    "esc_output_active": False,
+                    "commanded_throttle": 0.0,
+                    "actual_throttle": 0.0,
+                })
+            self.latest = self.latest.model_copy(update=disconnect_updates)
         return self.status()
 
     async def set_throttle(self, value: float) -> dict:
