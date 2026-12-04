@@ -47,10 +47,15 @@ const backend = spawn(
 );
 
 let stopping = false;
+let backendFailure = null;
+let desktopProcess = null;
 
 async function waitForBackend() {
   const deadline = Date.now() + 20_000;
   while (Date.now() < deadline) {
+    if (backendFailure) {
+      throw new Error("Не удалось запустить Python backend: " + backendFailure.message);
+    }
     if (backend.exitCode !== null) {
       throw new Error("Python backend завершился с кодом " + backend.exitCode);
     }
@@ -74,8 +79,18 @@ function stopBackend() {
 process.on("SIGINT", stopBackend);
 process.on("SIGTERM", stopBackend);
 backend.on("error", (error) => {
+  backendFailure = error;
   console.error("Не удалось запустить Python backend:", error);
+  desktopProcess?.kill();
   process.exitCode = 1;
+});
+
+backend.on("exit", (code, signal) => {
+  if (stopping) return;
+  const detail = signal ? "signal " + signal : "code " + code;
+  console.error("Python backend неожиданно завершился (" + detail + ")");
+  desktopProcess?.kill();
+  process.exitCode = code ?? 1;
 });
 
 try {
@@ -83,7 +98,7 @@ try {
   console.log("Motor Test Bench API доступен: " + healthUrl);
 
   const isWindows = process.platform === "win32";
-  const desktop = spawn(
+  desktopProcess = spawn(
     isWindows ? "cmd.exe" : "npm",
     isWindows
       ? ["/d", "/s", "/c", "npm run tauri -- dev"]
@@ -95,11 +110,11 @@ try {
     },
   );
 
-  desktop.on("exit", (code) => {
+  desktopProcess.on("exit", (code) => {
     stopBackend();
     process.exitCode = code ?? 0;
   });
-  desktop.on("error", (error) => {
+  desktopProcess.on("error", (error) => {
     console.error("Не удалось запустить Tauri:", error);
     stopBackend();
     process.exitCode = 1;
