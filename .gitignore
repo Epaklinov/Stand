@@ -13,3 +13,10 @@ data/logs/*.xlsx
 firmware/esp-idf/build/
 firmware/esp-idf/sdkconfig
 firmware/esp-idf/sdkconfig.old
+
+# React / Tauri desktop
+desktop/node_modules/
+desktop/dist/
+desktop/src-tauri/target/
+desktop/.backend-build/
+desktop/src-tauri/binaries/mtb-backend-*
