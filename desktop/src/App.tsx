@@ -231,7 +231,7 @@ function App() {
         : state === "ready" || state === "completed"
           ? "good"
           : "muted";
-  const rpmLabel = telemetry?.device_mode === "serial" ? "об/мин" : "об/мин";
+  const rpmLabel = "об/мин";
 
   if (!bench.backendReady) {
     return (
