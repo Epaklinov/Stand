@@ -91,7 +91,7 @@ try {
     {
       cwd: desktopDirectory,
       stdio: "inherit",
-      env: { ...process.env, MTB_API_BASE_URL: "http://" + host + ":" + port },
+      env: { ...process.env, VITE_API_BASE_URL: "http://" + host + ":" + port },
     },
   );
 
