@@ -10,7 +10,8 @@
     "tauri": "tauri",
     "desktop:dev": "npm run desktop:icons && node scripts/dev.mjs",
     "desktop:icons": "npm run tauri -- icon app-icon.svg",
-    "desktop:build": "npm run desktop:icons && python scripts/build_backend.py && npm run tauri -- build"
+    "desktop:build": "npm run desktop:icons && python scripts/build_backend.py && npm run tauri -- build",
+    "desktop:build:windows": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_windows.ps1"
   },
   "dependencies": {
     "@tauri-apps/api": "^2.0.0",
