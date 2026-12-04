@@ -40,6 +40,22 @@ export function useBench() {
   const [socketConnected, setSocketConnected] = useState(false);
   const eventSequence = useRef(0);
   const lastSafetyMessage = useRef<string | null>(null);
+  const previousActiveTestId = useRef<string | null>(null);
+
+  useEffect(() => {
+    const activeId = status?.active_test_id ?? null;
+    const previousId = previousActiveTestId.current;
+    previousActiveTestId.current = activeId;
+
+    if (previousId && !activeId && status) {
+      void refreshFiles();
+      if (status.state === "completed") {
+        addEvent("Сценарий испытания завершён", "success");
+      } else if (status.state === "error") {
+        addEvent(status.last_error ?? "Сценарий завершился с ошибкой", "error");
+      }
+    }
+  }, [status?.active_test_id, status?.state, status?.last_error, refreshFiles, addEvent]);
 
   const addEvent = useCallback(
     (message: string, kind: SystemEvent["kind"] = "info") => {
@@ -225,8 +241,21 @@ export function useBench() {
     void loadInitialData();
     openSocket();
 
+    // Telemetry frames do not contain active_test_id. Poll the compact status
+    // endpoint once per second so a completed profile releases operator controls.
+    const statusTimer = window.setInterval(() => {
+      void getStatus()
+        .then((latest) => {
+          if (!disposed) applyStatus(latest);
+        })
+        .catch(() => {
+          // The WebSocket reconnect path reports stream loss; keep polling quietly.
+        });
+    }, 1000);
+
     return () => {
       disposed = true;
+      window.clearInterval(statusTimer);
       if (retryTimer) clearTimeout(retryTimer);
       socket?.close();
       setSocketConnected(false);
