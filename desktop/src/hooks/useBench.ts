@@ -349,11 +349,14 @@ export function useBench() {
 
   const download = useCallback(
     async (filename: string, format: "csv" | "xlsx") => {
-      await downloadSessionFile(filename, format);
-      addEvent(`Экспортирован файл ${filename} (${format.toUpperCase()})`, "success");
+      const path = await downloadSessionFile(filename, format);
+      if (path) {
+        addEvent(`Файл сохранён: ${path}`, "success");
+      }
     },
     [addEvent],
   );
+
 
   return {
     backendReady,
