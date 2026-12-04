@@ -103,6 +103,7 @@ function App() {
   const testActive = Boolean(status?.active_test_id);
   const activeTestMode = status?.active_test_mode ?? null;
   const state = status?.state ?? "disconnected";
+  const operational = connected && controlEnabled && state !== "error";
   const measurementsValid = telemetry?.measurements_valid === true;
   const connectedMode = connected ? status?.device ?? mode : mode;
 
@@ -633,8 +634,7 @@ function App() {
               value={throttle}
               onChange={(event) => setThrottle(Number(event.target.value))}
               disabled={
-                !connected ||
-                !controlEnabled ||
+                !operational ||
                 busy !== null ||
                 (testActive && activeTestMode !== "manual")
               }
@@ -643,8 +643,7 @@ function App() {
               className="button button-secondary"
               onClick={() => void runAction("throttle", () => bench.setThrottle(throttle))}
               disabled={
-                !connected ||
-                !controlEnabled ||
+                !operational ||
                 busy !== null ||
                 (testActive && activeTestMode !== "manual")
               }
@@ -683,7 +682,7 @@ function App() {
                 id="test-mode"
                 value={testMode}
                 onChange={(event) => setTestMode(event.target.value as "manual" | "linear" | "step")}
-                disabled={!connected || !controlEnabled || busy !== null || testActive}
+                disabled={!operational || busy !== null || testActive}
               >
                 <option value="manual">Manual — ручной</option>
                 <option value="linear">Linear — плавный набор</option>
@@ -737,7 +736,7 @@ function App() {
             <button
               className="button button-primary"
               onClick={handleStart}
-              disabled={!connected || !controlEnabled || busy !== null || testActive}
+              disabled={!operational || busy !== null || testActive}
             >
               <Play size={15} fill="currentColor" /> Запустить испытание
             </button>
@@ -754,21 +753,21 @@ function App() {
                 max="20000"
                 value={calibrationGrams}
                 onChange={(event) => setCalibrationGrams(event.target.value)}
-                disabled={!connected || !controlEnabled || testActive || busy !== null}
+                disabled={!operational || testActive || busy !== null}
               />
             </div>
             <div className="two-buttons">
               <button
                 className="button button-secondary"
                 onClick={handleTare}
-                disabled={!connected || !controlEnabled || testActive || busy !== null}
+                disabled={!operational || testActive || busy !== null}
               >
                 Тарировать
               </button>
               <button
                 className="button button-secondary"
                 onClick={handleCalibrate}
-                disabled={!connected || !controlEnabled || testActive || busy !== null}
+                disabled={!operational || testActive || busy !== null}
               >
                 Калибровка
               </button>
