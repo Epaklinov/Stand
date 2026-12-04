@@ -99,6 +99,15 @@ export function useBench() {
     let disposed = false;
     let cleanupBackend: BackendCleanup | undefined;
 
+    const onBackendExit = (event: Event) => {
+      const detail = (event as CustomEvent<{ message: string }>).detail;
+      const message = detail?.message ?? "Локальный Python backend завершился";
+      setBackendReady(false);
+      setBackendError(message);
+      addEvent(message, "error");
+    };
+    window.addEventListener("mtb-backend-exit", onBackendExit);
+
     const boot = async () => {
       try {
         cleanupBackend = await startPackagedBackend();
@@ -140,6 +149,7 @@ export function useBench() {
     void boot();
     return () => {
       disposed = true;
+      window.removeEventListener("mtb-backend-exit", onBackendExit);
       if (cleanupBackend) void cleanupBackend();
     };
   }, [addEvent]);
