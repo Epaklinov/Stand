@@ -649,7 +649,7 @@ function App() {
               className="button button-stop"
               onClick={() => void runAction("stop", async () => {
                 await bench.stop();
-                setActiveTestMode(null);
+                
               })}
               disabled={!connected || !stopEnabled || busy !== null}
             >
