@@ -48,9 +48,9 @@ React отвечает за интерфейс оператора. Python/FastAP
 
     npm run desktop:build
 
-Скрипт сначала собирает Python backend через PyInstaller, размещает платформенный sidecar в src-tauri/binaries, затем запускает Tauri bundler.
+Скрипт сначала генерирует иконки из app-icon.svg, затем собирает Python backend через PyInstaller и размещает платформенный sidecar в src-tauri/binaries. После этого запускается Tauri bundler.
 
-Для другой целевой ОС sidecar нужно собирать на соответствующей ОС/target toolchain. Сам установщик не требует отдельной установки Python или Node.js.
+Для другой целевой ОС sidecar нужно собирать на соответствующей ОС/target toolchain. Сам установщик не требует отдельной установки Python или Node.js. Если на Windows сборка MSI не нужна или недоступна, можно собрать NSIS-пакет командой Tauri с параметром --bundles nsis.
 
 ## Архитектура соединения
 
