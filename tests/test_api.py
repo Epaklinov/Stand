@@ -69,6 +69,7 @@ def test_linear_and_step_profiles_complete() -> None:
             json={"mode": "linear", "duration_seconds": 0.1, "target_throttle_percent": 20},
         )
         assert linear.status_code == 200
+        assert linear.json()["active_test_mode"] == "linear"
         deadline = time.monotonic() + 4
         while time.monotonic() < deadline:
             status = client.get("/status").json()
@@ -76,6 +77,7 @@ def test_linear_and_step_profiles_complete() -> None:
                 break
             time.sleep(0.05)
         assert status["state"] == "completed"
+        assert status["active_test_mode"] is None
 
         step = client.post(
             "/test/start",
@@ -88,6 +90,7 @@ def test_linear_and_step_profiles_complete() -> None:
             },
         )
         assert step.status_code == 200
+        assert step.json()["active_test_mode"] == "step"
         deadline = time.monotonic() + 4
         while time.monotonic() < deadline:
             status = client.get("/status").json()
