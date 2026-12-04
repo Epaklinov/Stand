@@ -13,7 +13,7 @@
         {
           "name": "binaries/mtb-backend",
           "sidecar": true,
-          "args": true
+          "args": false
         }
       ]
     },
