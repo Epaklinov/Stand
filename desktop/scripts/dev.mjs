@@ -26,7 +26,7 @@ function pythonCommand() {
 
   return {
     command: process.platform === "win32" ? "py" : "python3",
-    prefix: process.platform === "win32" ? ["-3.11"] : [],
+    prefix: process.platform === "win32" ? ["-3"] : [],
   };
 }
 
