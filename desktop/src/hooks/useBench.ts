@@ -42,20 +42,6 @@ export function useBench() {
   const lastSafetyMessage = useRef<string | null>(null);
   const previousActiveTestId = useRef<string | null>(null);
 
-  useEffect(() => {
-    const activeId = status?.active_test_id ?? null;
-    const previousId = previousActiveTestId.current;
-    previousActiveTestId.current = activeId;
-
-    if (previousId && !activeId && status) {
-      void refreshFiles();
-      if (status.state === "completed") {
-        addEvent("Сценарий испытания завершён", "success");
-      } else if (status.state === "error") {
-        addEvent(status.last_error ?? "Сценарий завершился с ошибкой", "error");
-      }
-    }
-  }, [status?.active_test_id, status?.state, status?.last_error, refreshFiles, addEvent]);
 
   const addEvent = useCallback(
     (message: string, kind: SystemEvent["kind"] = "info") => {
@@ -91,6 +77,21 @@ export function useBench() {
     setFiles(result.files);
     return result.files;
   }, []);
+
+  useEffect(() => {
+    const activeId = status?.active_test_id ?? null;
+    const previousId = previousActiveTestId.current;
+    previousActiveTestId.current = activeId;
+
+    if (previousId && !activeId && status) {
+      void refreshFiles();
+      if (status.state === "completed") {
+        addEvent("Сценарий испытания завершён", "success");
+      } else if (status.state === "error") {
+        addEvent(status.last_error ?? "Сценарий завершился с ошибкой", "error");
+      }
+    }
+  }, [status?.active_test_id, status?.state, status?.last_error, refreshFiles, addEvent]);
 
   // In a packaged Tauri build, start the bundled Python service as a sidecar.
   // The desktop:dev script starts the same service before launching Tauri.
