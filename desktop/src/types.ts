@@ -40,6 +40,7 @@ export interface BenchStatus {
   state: BenchState;
   telemetry: Telemetry;
   active_test_id: string | null;
+  active_test_mode: "manual" | "linear" | "step" | null;
   last_error: string | null;
   control_enabled: boolean;
   stop_enabled: boolean;
