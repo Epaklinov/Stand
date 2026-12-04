@@ -1,0 +1,23 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Motor Test Bench desktop window and its bundled local API process",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    {
+      "identifier": "shell:allow-spawn",
+      "allow": [
+        {
+          "name": "binaries/mtb-backend",
+          "sidecar": true,
+          "args": false
+        }
+      ]
+    },
+    "shell:allow-kill",
+    "dialog:allow-save"
+  ]
+}

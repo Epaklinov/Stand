@@ -1,0 +1,37 @@
+menu "Motor Test Bench"
+
+config MTB_UART_TX_GPIO
+    int "USB-UART TX GPIO"
+    range -1 48
+    default -1
+    help
+        Set to the confirmed ESP32-S3 UART TX GPIO. -1 disables the serial task.
+
+config MTB_UART_RX_GPIO
+    int "USB-UART RX GPIO"
+    range -1 48
+    default -1
+    help
+        Set to the confirmed ESP32-S3 UART RX GPIO. -1 disables the serial task.
+
+config MTB_HOST_HEARTBEAT_TIMEOUT_MS
+    int "Host heartbeat timeout (ms)"
+    range 500 10000
+    default 1500
+    help
+        Link timeout causes the requested throttle to be forced to zero.
+
+config MTB_HARDWARE_PINMAP_CONFIRMED
+    bool "Hardware pin map independently checked"
+    default n
+    help
+        Must remain disabled until the exact controller and board revision are confirmed.
+
+config MTB_ESC_OUTPUT_ENABLED
+    bool "Enable physical ESC PWM output"
+    depends on MTB_HARDWARE_PINMAP_CONFIRMED
+    default n
+    help
+        Not implemented. Enabling this option intentionally stops compilation.
+
+endmenu
