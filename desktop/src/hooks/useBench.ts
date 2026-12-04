@@ -145,6 +145,11 @@ export function useBench() {
             : new Error("Сервис не ответил за отведённое время");
         }
       } catch (error) {
+        const failedCleanup = cleanupBackend;
+        cleanupBackend = undefined;
+        if (failedCleanup) {
+          await failedCleanup();
+        }
         if (!disposed) {
           const message =
             error instanceof Error ? error.message : "Не удалось запустить backend";
