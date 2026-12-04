@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -94,6 +94,7 @@ function App() {
   const [activeTestMode, setActiveTestMode] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [samples, setSamples] = useState<ChartPoint[]>([]);
+  const lastSampleTimestamp = useRef<string | null>(null);
 
   const status = bench.status;
   const telemetry = bench.telemetry;
@@ -105,7 +106,8 @@ function App() {
   const measurementsValid = telemetry?.measurements_valid === true;
 
   useEffect(() => {
-    if (!telemetry) return;
+    if (!telemetry || telemetry.timestamp === lastSampleTimestamp.current) return;
+    lastSampleTimestamp.current = telemetry.timestamp;
     const point: ChartPoint = {
       time: new Date(telemetry.timestamp).toLocaleTimeString("ru-RU", {
         hour12: false,
