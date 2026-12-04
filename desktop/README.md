@@ -1,12 +1,12 @@
 # Motor Test Bench — Desktop
 
-Desktop-клиент проекта построен на React + TypeScript + Tauri 2. Он запускается отдельным приложением Windows/macOS/Linux и не требует открытия браузера.
+Desktop-клиент проекта построен на React + TypeScript + Tauri 2. Он запускается отдельным приложением Windows/macOS/Linux и не требует открытия браузера. CSV/XLSX экспорт открывает системный диалог сохранения файла.
 
 React отвечает за интерфейс оператора. Python/FastAPI остаётся локальным backend: симулятор, USB Serial read-only, сценарии, телеметрия и журналирование. В установленном приложении Python backend упаковывается в sidecar через PyInstaller и запускается из Tauri.
 
 ## Разработка
 
-Требуется Python 3.11+, Node.js LTS и Rust toolchain.
+Требуется Python 3.11+, Node.js LTS и Rust 1.94+ toolchain (native dialog plugin использует актуальный Tauri dialog plugin).
 
 Системные зависимости Tauri:
 - Windows: Microsoft C++ Build Tools с workload Desktop development with C++, Microsoft Edge WebView2 Runtime и Rust MSVC toolchain
