@@ -18,43 +18,34 @@
 - Firmware protocol: portable C encoder/parser and HELLO/TELEMETRY payload codec with native host tests.
 - ESP32-S3 firmware: ESP-IDF/FreeRTOS skeleton with serial, sensors, ESC and safety tasks.
 
-## Быстрый запуск desktop-приложения
+## Windows x64: запуск desktop-приложения
 
-Требуется Python 3.11+, Node.js и Rust toolchain для Tauri.
+Первая сборка нацелена на Windows 10/11 x64. Требуются Python 3.11+ x64, Node.js LTS, Rust stable для x86_64-pc-windows-msvc и Visual Studio Build Tools 2022 с workload Desktop development with C++ и Windows SDK.
 
-Из корня репозитория:
+Из корня репозитория в PowerShell:
 
     python -m venv .venv
+    .\.venv\Scripts\Activate.ps1
+    python -m pip install -e ".[dev,desktop-build]"
 
-Активировать окружение:
-- Windows: .venv/Scripts/activate
-- Linux/macOS: source .venv/bin/activate
+Из папки desktop:
 
-Установить backend:
-
-    python -m pip install -e ".[dev]"
-
-Установить frontend и запустить desktop:
-
-    cd desktop
     npm install
     npm run desktop:dev
 
-Dev launcher автоматически запускает Python API на 127.0.0.1:8765, ждёт готовности /health и открывает Tauri desktop-окно. В обычный браузер переходить не нужно.
+Dev launcher автоматически запускает Python API на 127.0.0.1:8765, проверяет /health и открывает отдельное Tauri desktop-окно. Обычный браузер для работы не нужен.
 
-Подробности: desktop/README.md.
+## Windows x64: сборка установщика
 
-## Сборка установщика
+Из папки desktop:
 
-Из корня:
+    npm run desktop:build:windows
 
-    python -m pip install -e ".[desktop-build]"
+Команда запускает PowerShell preflight, собирает Python backend через PyInstaller как x64 sidecar без консольного окна и создаёт NSIS setup EXE. Установка рассчитана на текущего пользователя и не требует прав администратора. Если WebView2 Runtime отсутствует, установщику потребуется интернет для его bootstrapper.
 
-Из desktop:
+Итоговый файл находится в desktop/src-tauri/target/release/bundle/nsis и заканчивается на -setup.exe.
 
-    npm run desktop:build
-
-Сборка упаковывает Python backend через PyInstaller и создаёт desktop bundle через Tauri. Для каждой целевой ОС sidecar нужно собирать на соответствующей ОС/target toolchain.
+Подробные требования, команды и пути логов: desktop/README.md.
 
 ## Основные локальные API
 
