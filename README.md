@@ -20,10 +20,11 @@
 
 ## Windows x64: запуск desktop-приложения
 
-Первая сборка нацелена на Windows 10/11 x64. Требуются Python 3.11+ x64, Node.js LTS, Rust stable для x86_64-pc-windows-msvc и Visual Studio Build Tools 2022 с workload Desktop development with C++ и Windows SDK.
+Первая сборка нацелена на Windows 10/11 x64. Требуются Python 3.11+ x64, Node.js LTS, Rust stable для x86_64-pc-windows-msvc и Visual Studio Build Tools 2022 с workload Desktop development with C++ и Windows SDK. Сборку запускай из Developer PowerShell for VS 2022.
 
-Из корня репозитория в PowerShell:
+Из корня репозитория в Developer PowerShell for VS 2022:
 
+    Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
     python -m venv .venv
     .\.venv\Scripts\Activate.ps1
     python -m pip install -e ".[dev,desktop-build]"
