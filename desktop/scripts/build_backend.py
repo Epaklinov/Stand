@@ -37,16 +37,16 @@ def verify_windows_x64_environment() -> str:
             "Открой PowerShell на целевом Windows-компьютере."
         )
 
+    if shutil.which("rustc") is None:
+        raise RuntimeError("rustc не найден. Установи Rust MSVC toolchain.")
+    if shutil.which("cargo") is None:
+        raise RuntimeError("Cargo не найден. Установи Rust MSVC toolchain.")
+
     target = rust_target_triple()
     if target != WINDOWS_X64_TRIPLE:
         raise RuntimeError(
             f"Нужен Rust target {WINDOWS_X64_TRIPLE}, обнаружен {target}"
         )
-
-    if shutil.which("cargo") is None:
-        raise RuntimeError("Cargo не найден. Установи Rust MSVC toolchain.")
-    if shutil.which("rustc") is None:
-        raise RuntimeError("rustc не найден. Установи Rust MSVC toolchain.")
 
     return target
 
