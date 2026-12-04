@@ -59,11 +59,17 @@ async function waitForBackend() {
     if (backend.exitCode !== null) {
       throw new Error("Python backend завершился с кодом " + backend.exitCode);
     }
+    let response;
     try {
-      const response = await fetch(healthUrl);
-      if (response.ok) return;
+      response = await fetch(healthUrl);
     } catch {
       // The local API may need a moment to initialise.
+    }
+
+    if (response?.ok) {
+      const health = await response.json().catch(() => null);
+      if (health?.ok === true && health?.service === "motor-test-bench") return;
+      throw new Error("Порт 8765 занят другим локальным сервисом");
     }
     await new Promise((resolve) => setTimeout(resolve, 300));
   }
