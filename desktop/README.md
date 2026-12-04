@@ -1,6 +1,6 @@
 # Motor Test Bench — Desktop
 
-Desktop-клиент проекта построен на React + TypeScript + Tauri 2. Он запускается отдельным приложением Windows/macOS/Linux и не требует открытия браузера. CSV/XLSX экспорт открывает системный диалог сохранения файла.
+Desktop-клиент проекта построен на React + TypeScript + Tauri 2. Он запускается отдельным приложением Windows/macOS/Linux и не требует открытия браузера. CSV/XLSX экспорт открывает системный диалог сохранения и передаёт данные потоково от локального API прямо на диск, не перенося весь файл через WebView IPC.
 
 React отвечает за интерфейс оператора. Python/FastAPI остаётся локальным backend: симулятор, USB Serial read-only, сценарии, телеметрия и журналирование. В установленном приложении Python backend упаковывается в sidecar через PyInstaller и запускается из Tauri.
 
@@ -58,6 +58,8 @@ React отвечает за интерфейс оператора. Python/FastAP
 - FastAPI слушает только loopback-интерфейс, а CORS/WebSocket Origin ограничены desktop origin и Vite dev origin.
 - Логи испытаний хранятся в MTB_DATA_DIR; в development это data/logs репозитория, в установленной сборке — app data directory пользователя.
 - В текущем контракте ESP32-S3 остаётся read-only. UI не отправляет на реальный контроллер команды газа, тарирования или калибровки.
+- Backend status содержит active_test_mode, поэтому после переподключения React восстанавливает правильную блокировку ручного газа для Manual/Linear/Step.
+- При неподтверждённом STOP backend сохраняет последние подтверждённые actual_throttle/ARM/ESC значения и не подменяет их нулями.
 
 ## Проверки без GitHub Actions
 
