@@ -114,6 +114,11 @@ function App() {
   }, [status?.connected, status?.device, status?.port]);
 
   useEffect(() => {
+    if (!status?.connected) return;
+    setThrottle(status.telemetry.commanded_throttle);
+  }, [status?.connected, status?.active_test_id]);
+
+  useEffect(() => {
     if (!telemetry || telemetry.timestamp === lastSampleTimestamp.current) return;
     lastSampleTimestamp.current = telemetry.timestamp;
     const point: ChartPoint = {
@@ -148,7 +153,8 @@ function App() {
   const handleConnect = () => {
     if (connected) {
       void runAction("connection", async () => {
-        await bench.disconnect();
+        const next = await bench.disconnect();
+        if (next.state !== "error") setThrottle(0);
       });
       return;
     }
@@ -654,8 +660,8 @@ function App() {
             <button
               className="button button-stop"
               onClick={() => void runAction("stop", async () => {
-                await bench.stop();
-                
+                const next = await bench.stop();
+                if (next.state !== "error") setThrottle(0);
               })}
               disabled={!connected || !stopEnabled || busy !== null}
             >
