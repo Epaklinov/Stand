@@ -785,8 +785,17 @@ function App() {
               </button>
             </div>
 
-            <div className={serialReadOnly ? "safety-note" : "info-note"}>
-              {serialReadOnly ? (
+            <div className={state === "error" || serialReadOnly ? "safety-note" : "info-note"}>
+              {state === "error" ? (
+                <>
+                  <ShieldAlert size={16} />
+                  <span>
+                    Аварийное состояние. Газ, калибровка и сценарии заблокированы.
+                    Последние подтверждённые значения ESC сохранены; нулевой выход
+                    не предполагается без подтверждения контроллера.
+                  </span>
+                </>
+              ) : serialReadOnly ? (
                 <>
                   <ShieldAlert size={16} />
                   <span>
@@ -834,6 +843,10 @@ function App() {
                   ? telemetry.esc_output_active ? "ACTIVE" : "OFF"
                   : "SIMULATED"}
               </strong>
+            </div>
+            <div className="state-line">
+              <span>Последний подтверждённый газ</span>
+              <strong>{telemetry ? `${displayNumber(telemetry.actual_throttle, 1)}%` : "—"}</strong>
             </div>
             <div className="state-line">
               <span>Измерения</span>
