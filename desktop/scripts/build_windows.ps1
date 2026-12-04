@@ -30,16 +30,21 @@ if ($LASTEXITCODE -ne 0 -or $target -ne $expectedTarget) {
     throw "Ожидается Rust target $expectedTarget, обнаружен '$target'. Установи x64 MSVC toolchain."
 }
 
-$pythonVersion = & python -c "import sys; print('%d.%d' % sys.version_info[:2])"
+$pythonInfo = (& python -c "import struct,sys; print('%d.%d|%d' % (sys.version_info[0], sys.version_info[1], struct.calcsize('P') * 8))").Trim()
 if ($LASTEXITCODE -ne 0) {
     throw "Не удалось запустить Python."
 }
-$parts = $pythonVersion.Split(".")
-if ([int]$parts[0] -ne 3 -or [int]$parts[1] -lt 11) {
+$parts = $pythonInfo.Split("|")
+$pythonVersion = $parts[0]
+if ([int]$parts[2] -ne 64) {
+    throw "Нужен 64-битный Python, найден $($parts[2])-bit Python $pythonVersion."
+}
+$versionParts = $pythonVersion.Split(".")
+if ([int]$versionParts[0] -ne 3 -or [int]$versionParts[1] -lt 11) {
     throw "Нужен Python 3.11 или новее, найден Python $pythonVersion."
 }
 
-Write-Host "Python: $pythonVersion"
+Write-Host "Python: $pythonVersion x64"
 Write-Host "Rust target: $target"
 
 Push-Location $repoRoot
