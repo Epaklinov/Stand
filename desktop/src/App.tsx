@@ -114,6 +114,12 @@ function App() {
   }, [status?.connected, status?.device, status?.port]);
 
   useEffect(() => {
+    if (status?.active_test_mode) {
+      setTestMode(status.active_test_mode);
+    }
+  }, [status?.active_test_mode]);
+
+  useEffect(() => {
     if (!status?.connected) return;
     setThrottle(status.telemetry.commanded_throttle);
   }, [status?.connected, status?.active_test_id]);
