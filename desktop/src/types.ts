@@ -83,7 +83,7 @@ export interface TestStartRequest {
   mode: "manual" | "linear" | "step";
   duration_seconds: number;
   target_throttle_percent: number;
-  steps?: StepPoint[];
+  steps: StepPoint[];
 }
 
 export interface SystemEvent {
