@@ -91,7 +91,6 @@ function App() {
   const [targetThrottle, setTargetThrottle] = useState("60");
   const [stepProfile, setStepProfile] = useState("20, 3\n40, 3\n60, 3");
   const [calibrationGrams, setCalibrationGrams] = useState("500");
-  const [activeTestMode, setActiveTestMode] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [samples, setSamples] = useState<ChartPoint[]>([]);
   const lastSampleTimestamp = useRef<string | null>(null);
@@ -102,6 +101,7 @@ function App() {
   const controlEnabled = Boolean(status?.control_enabled);
   const stopEnabled = Boolean(status?.stop_enabled);
   const testActive = Boolean(status?.active_test_id);
+  const activeTestMode = status?.active_test_mode ?? null;
   const state = status?.state ?? "disconnected";
   const measurementsValid = telemetry?.measurements_valid === true;
 
@@ -141,7 +141,6 @@ function App() {
     if (connected) {
       void runAction("connection", async () => {
         await bench.disconnect();
-        setActiveTestMode(null);
       });
       return;
     }
@@ -209,7 +208,6 @@ function App() {
 
     void runAction("start", async () => {
       await bench.start(request);
-      setActiveTestMode(testMode);
       await bench.refreshFiles();
     });
   };
@@ -662,7 +660,6 @@ function App() {
                 className="button button-outline button-abort"
                 onClick={() => void runAction("abort", async () => {
                   await bench.abort();
-                  setActiveTestMode(null);
                 })}
                 disabled={busy !== null}
               >
