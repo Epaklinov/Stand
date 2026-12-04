@@ -6,18 +6,20 @@
 
 ## Слои
 
-1. HTTP/WebSocket API (app/main.py) — транспорт интерфейса оператора.
-2. Runtime (app/services/runtime.py) — координация устройства, тестового сценария, телеметрии и логирования.
-3. Device adapter (app/devices/) — SimulatedBench и read-only SerialBench.
-4. Safety monitor (app/services/safety.py) — программные проверки тока, температуры, времени теста и свежести команд.
-5. Storage (app/services/storage.py) — CSV-сессии, экспорт XLSX.
-6. Protocol (app/protocol.py) — независимый пакетный парсер и кодировщик будущего USB-UART транспорта.
-7. Frontend (app/templates, app/static) — панель оператора, графики Chart.js, WebSocket клиент.
+1. Desktop shell (`desktop/src-tauri`) — Tauri 2: отдельное нативное окно, управление жизненным циклом локального backend, системный диалог сохранения файлов.
+2. Desktop UI (`desktop/src`) — React 19 + TypeScript + Vite + Recharts; панель оператора, графики, режимы теста, журнал событий и экспорт.
+3. Local API (`app/main.py`) — FastAPI/HTTP и WebSocket. API слушает только `127.0.0.1:8765`; HTML/JS интерфейс с сервера больше не раздаётся.
+4. Runtime (`app/services/runtime.py`) — координация устройства, тестового сценария, телеметрии, состояния и логирования.
+5. Device adapter (`app/devices/`) — SimulatedBench и read-only SerialBench.
+6. Safety monitor (`app/services/safety.py`) — программные проверки тока, температуры, времени теста и свежести команд.
+7. Storage (`app/services/storage.py`) — CSV-сессии, экспорт XLSX.
+8. Protocol (`app/protocol.py` и `firmware/protocol/`) — пакетный парсер/кодировщик, CRC и общие структуры PC/firmware.
+9. Packaged backend (`desktop/scripts/build_backend.py`) — PyInstaller собирает Python sidecar; Tauri запускает его как дочерний процесс и закрывает вместе с окном.
 
 ## Частота и временные параметры
 
 - Целевая частота симуляционной телеметрии: 20 Гц.
-- Веб-интерфейс получает поток через WebSocket.
+- React desktop-клиент получает поток через локальный WebSocket; HTTP используется для команд и чтения полного состояния.
 - Автоматический тест обновляет команды по профилю; в режиме Step отправляется heartbeat во время выдержки.
 - CSV буфер сбрасывается на диск каждые 10 строк и при закрытии файла.
 
@@ -47,7 +49,7 @@ Payload v1 является draft контрактом; его нужно све
 
 ## Firmware-side protocol module
 
-`firmware/protocol/mtb_protocol.c` is a portable C implementation of the same packet framing, CRC-8/ATM and incremental parser used by the PC. It deliberately contains no GPIO, sensor, ESC, PWM or E-Stop hardware code. Native compiler tests run in CI so the PC and firmware implementations can be compared before an ESP-IDF transport/task layer is added.
+`firmware/protocol/mtb_protocol.c` is a portable C implementation of the same packet framing, CRC-8/ATM and incremental parser used by the PC. It deliberately contains no GPIO, sensor, ESC, PWM or E-Stop hardware code. Native compiler tests are run locally (the GitHub Actions workflow is not used in the active branch) so the PC and firmware implementations can be compared before an ESP-IDF transport/task layer is added.
 
 
 ## ESP32-S3 / FreeRTOS skeleton
@@ -102,3 +104,14 @@ ESC feedback is considered usable only after at least one report from `task_esc`
 ## Sensor sample freshness watchdog
 
 The shared state records whether a sensor sample is valid and the monotonic time at which it was published. The sensor task targets a 50 ms cycle; samples older than 150 ms, invalid samples, and timestamps observed after a monotonic-clock regression are treated as sensor faults. The safety task applies this condition continuously, and ARM/SET_THROTTLE admission repeats the same freshness check under the shared-state mutex so a stale sample cannot slip through between safety cycles. Native C tests cover the invalid, clock-regression, boundary and stale cases. This is a software-side guard only; the physical sensor backends remain disabled until wiring and calibration are verified.
+
+
+## Desktop lifecycle и локальная связь
+
+В режиме разработки `desktop/scripts/dev.mjs` запускает Python API на `127.0.0.1:8765`, проверяет идентичность сервиса через `/health`, затем запускает Vite/Tauri. При завершении desktop-процесса завершается Python backend; если backend аварийно завершается, launcher закрывает desktop окно.
+
+В установленной сборке Tauri запускает PyInstaller sidecar `binaries/mtb-backend`. Данные сессий сохраняются в app data directory пользователя через `MTB_DATA_DIR`, а не рядом с установленным EXE.
+
+CORS и WebSocket Origin ограничены desktop origin и Vite dev origin. Сохранение CSV/XLSX открывает системный диалог; Rust-команда скачивает содержимое с loopback API и пишет его потоково на выбранный путь, без передачи полного массива файла через WebView IPC.
+
+Backend status возвращает `active_test_mode` вместе с `active_test_id`, чтобы React мог восстановить Manual/Linear/Step после переподключения окна. В состоянии `ERROR` обычные команды оператора заблокированы; STOP доступен только при подключённом контроллере и объявленной capability. При неподтверждённом STOP runtime сохраняет последние подтверждённые значения ESC output и не подменяет их нулями.
