@@ -20,3 +20,4 @@ desktop/dist/
 desktop/src-tauri/target/
 desktop/.backend-build/
 desktop/src-tauri/binaries/mtb-backend-*
+desktop/src-tauri/icons/
