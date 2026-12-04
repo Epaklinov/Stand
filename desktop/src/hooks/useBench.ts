@@ -116,7 +116,10 @@ export function useBench() {
 
         while (!disposed && Date.now() < deadline) {
           try {
-            await apiRequest<{ ok: boolean }>("/health");
+            const health = await apiRequest<{ ok: boolean; service: string }>("/health");
+            if (!health.ok || health.service !== "motor-test-bench") {
+              throw new Error("Порт 8765 занят другим локальным сервисом");
+            }
             if (disposed) {
               await cleanupBackend?.();
               return;
