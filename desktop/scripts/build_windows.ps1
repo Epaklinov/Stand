@@ -25,6 +25,15 @@ Require-Command "cargo" "Установи Rust через rustup с MSVC toolcha
 Require-Command "cl" "Открой Developer PowerShell for Visual Studio 2022 с MSVC C++ Build Tools."
 Require-Command "link" "Открой Developer PowerShell for Visual Studio 2022 с MSVC linker в PATH."
 
+$rustVersion = ((& rustc --version).Split(" ")[1]).Split("-")[0]
+if ($LASTEXITCODE -ne 0) {
+    throw "Не удалось определить версию Rust."
+}
+$rustParts = $rustVersion.Split(".")
+if ([int]$rustParts[0] -lt 1 -or ([int]$rustParts[0] -eq 1 -and [int]$rustParts[1] -lt 94)) {
+    throw "Нужен Rust 1.94 или новее, найден Rust $rustVersion."
+}
+
 $target = (& rustc --print host-tuple).Trim()
 if ($LASTEXITCODE -ne 0 -or $target -ne $expectedTarget) {
     throw "Ожидается Rust target $expectedTarget, обнаружен '$target'. Установи x64 MSVC toolchain."
@@ -45,6 +54,7 @@ if ([int]$versionParts[0] -ne 3 -or [int]$versionParts[1] -lt 11) {
 }
 
 Write-Host "Python: $pythonVersion x64"
+Write-Host "Rust: $rustVersion"
 Write-Host "Rust target: $target"
 
 Push-Location $repoRoot
