@@ -44,10 +44,12 @@ def test_manual_session_logs_and_stops() -> None:
         started = client.post("/test/start", json={"mode": "manual"})
         assert started.status_code == 200
         assert started.json()["active_test_id"]
+        assert started.json()["active_test_mode"] == "manual"
         assert client.post("/throttle", json={"value": 25}).status_code == 200
         stopped = client.post("/stop")
         assert stopped.status_code == 200
         assert stopped.json()["active_test_id"] is None
+        assert stopped.json()["active_test_mode"] is None
         assert stopped.json()["state"] == "ready"
         files = client.get("/files").json()["files"]
         assert files
@@ -105,6 +107,7 @@ def test_reconnect_does_not_reset_active_manual_session() -> None:
         reconnected = client.post("/connect")
         assert reconnected.status_code == 200
         assert reconnected.json()["active_test_id"] == test_id
+        assert reconnected.json()["active_test_mode"] == "manual"
         assert reconnected.json()["state"] == "running"
 
 
