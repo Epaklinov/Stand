@@ -6,7 +6,14 @@ React отвечает за интерфейс оператора. Python/FastAP
 
 ## Разработка
 
-Требуется Python 3.11+, Node.js и Rust toolchain, необходимые для Tauri.
+Требуется Python 3.11+, Node.js LTS и Rust toolchain.
+
+Системные зависимости Tauri:
+- Windows: Microsoft C++ Build Tools с workload Desktop development with C++, Microsoft Edge WebView2 Runtime и Rust MSVC toolchain
+- macOS: Xcode Command Line Tools и Rust
+- Linux: WebKitGTK 4.1 development packages, GTK/build tools и системные библиотеки для выбранного дистрибутива
+
+Полный актуальный список системных зависимостей приведён в официальной инструкции Tauri: https://v2.tauri.app/start/prerequisites/.
 
 Из корня репозитория:
 
