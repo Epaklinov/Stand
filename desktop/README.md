@@ -10,7 +10,7 @@ React отвечает за интерфейс оператора. Python/FastAP
 - Python 3.11+ x64.
 - Node.js LTS с npm.
 - Rust stable для x86_64-pc-windows-msvc.
-- Visual Studio Build Tools 2022 с workload Desktop development with C++, MSVC и Windows SDK.
+- Visual Studio Build Tools 2022 с workload Desktop development with C++, MSVC и Windows SDK. Сборку запускай из Developer PowerShell for VS 2022, чтобы cl.exe и link.exe были в PATH.
 - WebView2 Runtime для запуска dev-приложения. Установщик проверяет его наличие и при необходимости запускает загрузку bootstrapper.
 
 Проверка Rust target:
@@ -25,8 +25,9 @@ React отвечает за интерфейс оператора. Python/FastAP
 
 ## Подготовка окружения
 
-Открой PowerShell в корне репозитория:
+Открой Developer PowerShell for VS 2022 в корне репозитория. При необходимости разреши активацию venv только для текущего процесса:
 
+    Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
     python -m venv .venv
     .\.venv\Scripts\Activate.ps1
     python -m pip install -e ".[dev,desktop-build]"
