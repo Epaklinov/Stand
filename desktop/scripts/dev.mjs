@@ -82,12 +82,33 @@ function stopBackend() {
   if (backend.exitCode === null) backend.kill();
 }
 
-process.on("SIGINT", stopBackend);
-process.on("SIGTERM", stopBackend);
+function stopDesktop() {
+  if (!desktopProcess || desktopProcess.exitCode !== null) return;
+
+  if (process.platform === "win32" && desktopProcess.pid) {
+    const killer = spawn(
+      "taskkill",
+      ["/PID", String(desktopProcess.pid), "/T", "/F"],
+      { stdio: "ignore", windowsHide: true },
+    );
+    killer.on("error", () => desktopProcess?.kill());
+    return;
+  }
+
+  desktopProcess.kill();
+}
+
+function stopAll() {
+  stopDesktop();
+  stopBackend();
+}
+
+process.on("SIGINT", stopAll);
+process.on("SIGTERM", stopAll);
 backend.on("error", (error) => {
   backendFailure = error;
   console.error("Не удалось запустить Python backend:", error);
-  desktopProcess?.kill();
+  stopDesktop();
   process.exitCode = 1;
 });
 
@@ -95,7 +116,7 @@ backend.on("exit", (code, signal) => {
   if (stopping) return;
   const detail = signal ? "signal " + signal : "code " + code;
   console.error("Python backend неожиданно завершился (" + detail + ")");
-  desktopProcess?.kill();
+  stopDesktop();
   process.exitCode = code ?? 1;
 });
 
