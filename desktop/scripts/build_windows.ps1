@@ -22,6 +22,8 @@ Require-Command "node" "Установи Node.js LTS."
 Require-Command "npm" "Переустанови Node.js LTS с npm."
 Require-Command "rustc" "Установи Rust через rustup с MSVC toolchain."
 Require-Command "cargo" "Установи Rust через rustup с MSVC toolchain."
+Require-Command "cl" "Открой Developer PowerShell for Visual Studio 2022 с MSVC C++ Build Tools."
+Require-Command "link" "Открой Developer PowerShell for Visual Studio 2022 с MSVC linker в PATH."
 
 $target = (& rustc --print host-tuple).Trim()
 if ($LASTEXITCODE -ne 0 -or $target -ne $expectedTarget) {
